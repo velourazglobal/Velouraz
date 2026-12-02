@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
-import { Loader2, Heart, ChevronLeft, ChevronRight, Globe, Star, ShoppingBag } from 'lucide-react';
+import { Loader2, Heart, ChevronLeft, ChevronRight, Globe, ShoppingBag } from 'lucide-react';
 import { collection, query, orderBy, getDocs, limit } from 'firebase/firestore';
 import { db } from '../Firebase';
 import { useStore } from '../../hooks/useStore';
@@ -197,7 +197,6 @@ const BestSellers = () => {
                 const badgeLabel = isSoldOut ? 'SOLD OUT' : (product.badge || 'BESTSELLER');
                 const countryList = ['ITALY', 'SRI LANKA', 'TURKEY', 'UAE', 'BRAZIL'];
                 const country = product.country || countryList[index % countryList.length];
-                const reviewsCount = product.reviewsCount || product.reviews || 128;
                 const isCartLoading = cartLoadings[product.id];
 
                 return (
@@ -291,7 +290,7 @@ const BestSellers = () => {
                           </h3>
                         </div>
 
-                        {/* Price & Rating */}
+                        {/* Price */}
                         <div className="flex items-center justify-between mt-auto pt-3 border-t border-[#F7F2EB]">
                           <div className="flex items-baseline gap-1.5">
                             <span className="text-[15px] sm:text-base font-bold text-[#2E0E43]">
@@ -302,10 +301,6 @@ const BestSellers = () => {
                                 ₹{Number(product.original_price).toLocaleString()}
                               </span>
                             )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Star size={12} className="fill-[#D4A359] text-[#D4A359]" />
-                            <span className="text-xs text-[#666666] font-medium">({reviewsCount})</span>
                           </div>
                         </div>
                       </div>

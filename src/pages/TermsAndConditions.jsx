@@ -210,7 +210,7 @@ const TermsAndConditions = () => {
                     </li>
                   ))}
                 </ul>
-                <p className="pt-2">If an order is cancelled after payment has been received, the applicable amount will be refunded through the original or appropriate payment method.</p>
+                <p className="pt-2">If an order cannot be fulfilled after payment has been received, VelourAZ will contact you to arrange a replacement or an alternate piece of equal value in accordance with our policy.</p>
               </div>
             </section>
 
@@ -245,19 +245,19 @@ const TermsAndConditions = () => {
               </div>
             </section>
 
-            {/* 11. Returns, Exchanges and Refunds */}
+            {/* 11. Returns, Exchanges and Replacements */}
             <section className="space-y-6 group">
               <div className="flex items-center gap-4 text-[#2e0e43]">
                 <div className="w-12 h-12 rounded-2xl bg-[#2e0e43]/5 flex items-center justify-center shadow-sm group-hover:bg-[#2e0e43] group-hover:text-white transition-all duration-500 shrink-0">
                   <RefreshCcw size={22} />
                 </div>
-                <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">11. Returns, Exchanges and Refunds</h2>
+                <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">11. Returns, Exchanges and Replacements</h2>
               </div>
               <div className="space-y-4">
-                <p>Returns, exchanges and refunds are subject to the VelourAZ Returns & Refund Policy published on our website.</p>
+                <p>Returns, exchanges and replacements are subject to the VelourAZ Return & Replacement Policy published on our website.</p>
                 <p>Certain products may be non-returnable or non-exchangeable for hygiene, customised-product or other legitimate reasons, where permitted by applicable law.</p>
                 <p>Products must generally be returned in their original condition, unused and with the original packaging and tags, where applicable.</p>
-                <p>VelourAZ reserves the right to inspect returned products before approving an eligible return, exchange or refund.</p>
+                <p>VelourAZ reserves the right to inspect returned products before approving an eligible return, exchange or replacement.</p>
                 <p>Nothing in this section limits any mandatory consumer rights available under applicable Indian law.</p>
               </div>
             </section>
@@ -289,7 +289,7 @@ const TermsAndConditions = () => {
               </ul>
               <div className="space-y-4 pt-2">
                 <p>We may request additional information to assess the matter.</p>
-                <p>Where a claim is accepted, VelourAZ may provide an appropriate replacement, exchange or refund in accordance with our applicable policy and law.</p>
+                <p>Where a claim is accepted, VelourAZ will provide an appropriate replacement or exchange in accordance with our applicable policy and law.</p>
               </div>
             </section>
 

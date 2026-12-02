@@ -6,7 +6,7 @@ import { useAuth } from "../components/useAuth";
 import { useStore } from '../hooks/useStore';
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Star, Shield, Truck, RotateCcw, Heart, ShoppingBag,
+  Shield, Truck, RotateCcw, Heart, ShoppingBag,
   Share2, Gem, Sparkles, Loader2, ChevronRight,
   Eye, Award, Gift, RefreshCw, ZoomIn, Check,
   ArrowRight, ArrowLeft, Lock, X, CheckCircle2, ChevronDown, Compass, Bell, Package
@@ -90,13 +90,7 @@ const ProductDetail = () => {
           "deliveryTime": { "@type": "ShippingDeliveryTime", "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "DAY" }, "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 3, "unitCode": "DAY" } }
         }
       },
-      "category": product.category || 'Jewellery',
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": 4.9,
-        "reviewCount": 142,
-        "bestRating": 5
-      }
+      "category": product.category || 'Jewellery'
     } : null
   });
 
@@ -529,7 +523,7 @@ const ProductDetail = () => {
                 <div className="bg-white border border-[#E5D7C5] rounded-2xl p-4 flex items-center gap-3.5 shadow-xs hover:border-[#C8A46A] transition-colors">
                   <Package className="text-[#C8A46A] shrink-0" size={22} />
                   <div>
-                    <h5 className="text-[14px] font-bold uppercase tracking-[0.18em] text-[#14111E] font-sans">Premium Packaging</h5>
+                    <h5 className="text-[14px] font-bold uppercase tracking-[0.18em] text-[#14111E] font-sans">Provide Velvet Box</h5>
                     <p className="text-xs text-[#786C60] font-serif italic">Velvet Gift Boxed</p>
                   </div>
                 </div>
@@ -606,19 +600,6 @@ const ProductDetail = () => {
               <h1 className="font-serif text-3xl sm:text-4xl lg:text-[42px] text-[#14111E] font-normal leading-[1.16] tracking-tight">
                 {product.name}
               </h1>
-            </div>
-
-            {/* Verified Collector Endorsement */}
-            <div className="flex items-center gap-3.5 flex-wrap">
-              <div className="flex gap-1">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={16} fill="#C8A46A" stroke="#C8A46A" />
-                ))}
-              </div>
-              <span className="text-sm font-bold text-[#14111E] font-sans">4.9 / 5.0</span>
-              <span className="text-sm text-[#786C60] font-serif italic border-l border-[#E5D7C5] pl-3.5">
-                142 Connoisseur Reviews
-              </span>
             </div>
 
             {/* Pricing Suite */}

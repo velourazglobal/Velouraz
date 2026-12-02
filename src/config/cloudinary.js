@@ -332,7 +332,8 @@ export const getOptimizedVideoUrl = (url, options = {}) => {
   // If Cloudinary video on verified cloud (dcjn4y284)
   if (trimmed.includes("res.cloudinary.com/dcjn4y284/video/upload/")) {
     const widthParam = options.width ? `w_${Math.round(options.width)},c_limit,` : "";
-    return trimmed.replace("/video/upload/", `/video/upload/${widthParam}f_auto,q_auto/`);
+    const qualityParam = options.quality || "auto";
+    return trimmed.replace("/video/upload/", `/video/upload/${widthParam}f_auto,q_${qualityParam}/`);
   }
 
   // dy1g9f3bj (free plan without signed video transformation access): safely preserve original URL

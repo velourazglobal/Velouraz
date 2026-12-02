@@ -9,7 +9,6 @@ import {
   Ban,
   Sparkles,
   Search,
-  CreditCard,
   Truck,
   Tag,
   PackageX,
@@ -25,9 +24,9 @@ import useSEO from '../hooks/useSEO';
 
 const ReturnPolicy = () => {
   useSEO({
-    title: 'Return and Refund Policy - velouraz',
-    description: 'At velouraz, we want you to love your jewellery. If you receive a damaged, defective or incorrect item, our team is here to help. Read our full return and refund policy.',
-    keywords: 'velouraz return policy, jewellery refund india, velouraz exchange policy, damaged jewellery return',
+    title: 'Return and Replacement Policy - velouraz',
+    description: 'At velouraz, we want you to love your jewellery. If you receive a damaged, defective or incorrect item, our team will arrange a replacement. Read our full return and replacement policy.',
+    keywords: 'velouraz return policy, jewellery replacement india, velouraz exchange policy, damaged jewellery replacement',
     canonical: '/return-policy',
   });
 
@@ -40,7 +39,7 @@ const ReturnPolicy = () => {
 
   const breadcrumbLinks = [
     { name: 'Home', href: '/' },
-    { name: 'Return Policy', href: '/return-policy', active: true }
+    { name: 'Replacement Policy', href: '/return-policy', active: true }
   ];
 
   return (
@@ -48,8 +47,8 @@ const ReturnPolicy = () => {
 
       {/* Premium Breadcrumb */}
       <Breadcrumb
-        title="Return & Refund Policy"
-        subtitle="At velouraz, we want you to love your jewellery. Detailed guidelines for returns, exchanges, and refunds."
+        title="Return & Replacement Policy"
+        subtitle="At velouraz, we want you to love your jewellery. Detailed guidelines for returns, exchanges, and replacements."
         bgImage="https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&q=80&w=1600"
         links={breadcrumbLinks}
       />
@@ -172,7 +171,7 @@ const ReturnPolicy = () => {
               <div className="space-y-4">
                 <p>If your package appears damaged at the time of delivery, please photograph the package before opening it.</p>
                 <p>If the jewellery is damaged inside the package, please contact us as soon as possible and provide photographs/videos showing the condition of the package and product.</p>
-                <p>Once the claim is reviewed and approved, velouraz may offer a replacement, exchange or refund, depending on product availability and the circumstances of the case.</p>
+                <p>Once the claim is reviewed and approved, velouraz will offer a replacement or exchange, depending on product availability and the circumstances of the case.</p>
               </div>
             </section>
 
@@ -189,9 +188,8 @@ const ReturnPolicy = () => {
                 <p className="font-medium text-[#2A2623]">After verification, velouraz will arrange an appropriate resolution, which may include:</p>
                 <ul className="space-y-3 pt-1">
                   {[
-                    "Replacement with the correct product;",
-                    "Exchange; or",
-                    "Refund, where applicable."
+                    "Replacement with the correct product; or",
+                    "Exchange for an alternate piece of equal value."
                   ].map((item, i) => (
                     <li key={i} className="flex gap-3 items-start bg-white/50 p-3.5 rounded-xl border border-[#D8CBBE]/20 hover:border-[#2e0e43]/30 transition-all">
                       <span className="text-[#2e0e43] font-bold mt-0.5">•</span>
@@ -257,23 +255,23 @@ const ReturnPolicy = () => {
                 <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">8. Return Inspection</h2>
               </div>
               <div className="space-y-4">
-                <p>All returned products may be inspected before a refund, replacement or exchange is approved.</p>
+                <p>All returned products may be inspected before a replacement or exchange is approved.</p>
                 <p>velouraz reserves the right to reject a return where the product does not meet the applicable return conditions, subject to applicable law.</p>
               </div>
             </section>
 
-            {/* 9. Refunds */}
+            {/* 9. Replacements */}
             <section className="space-y-6 group">
               <div className="flex items-center gap-4 text-[#2e0e43]">
                 <div className="w-12 h-12 rounded-2xl bg-[#2e0e43]/5 flex items-center justify-center shadow-sm group-hover:bg-[#2e0e43] group-hover:text-white transition-all duration-500 shrink-0">
-                  <CreditCard size={22} />
+                  <RefreshCcw size={22} />
                 </div>
-                <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">9. Refunds</h2>
+                <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">9. Replacements</h2>
               </div>
               <div className="space-y-4">
-                <p>Once a return is approved, the refund will be processed through the original payment method wherever reasonably possible.</p>
-                <p>The processing time may depend on the payment gateway, bank or financial institution.</p>
-                <p>velouraz will communicate the applicable refund status to the customer.</p>
+                <p>velouraz provides product replacements and exchanges for eligible claims; monetary refunds are not offered.</p>
+                <p>Once a replacement request is approved, a reverse pickup will be arranged, and upon quality inspection, a new replacement piece will be dispatched to you.</p>
+                <p>velouraz will communicate the applicable replacement and dispatch status to the customer.</p>
               </div>
             </section>
 
@@ -300,7 +298,7 @@ const ReturnPolicy = () => {
                   ))}
                 </ul>
                 <p>velouraz will determine the appropriate return-shipping arrangement in accordance with applicable law and the circumstances of the case.</p>
-                <p>For other permitted returns, shipping charges may be non-refundable where legally permissible.</p>
+                <p>For other permitted returns or exchanges, shipping charges may apply where legally permissible.</p>
               </div>
             </section>
 
@@ -315,7 +313,7 @@ const ReturnPolicy = () => {
                 <h2 className="text-[#2A2623] text-xl sm:text-2xl font-serif font-bold tracking-tight">11. Contact Us</h2>
               </div>
               <p>
-                For return, exchange or refund assistance, please contact:
+                For return, exchange or replacement assistance, please contact:
               </p>
 
               <div className="bg-white rounded-3xl p-8 border border-[#D8CBBE]/30 shadow-sm space-y-4 max-w-xl">
