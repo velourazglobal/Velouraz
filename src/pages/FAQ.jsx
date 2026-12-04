@@ -47,12 +47,12 @@ const ALL_FAQS = [
   {
     category: 'Returns & Exchanges',
     question: "What is your return and exchange policy for online orders?",
-    answer: "We offer a hassle-free 7-day return and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly and transparently."
+    answer: "We offer a hassle-free 7-day replacement and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly and transparently."
   },
   {
     category: 'Returns & Exchanges',
     question: "Why is an unboxing video mandatory for returns?",
-    answer: "Because high-value handcrafted jewellery is susceptible to damage or tampering during transit, a continuous unboxing video (starting with the sealed courier bag and showing all sides before opening) guarantees swift verification and immediate replacement or refund without dispute."
+    answer: "Because high-value handcrafted jewellery is susceptible to damage or tampering during transit, a continuous unboxing video (starting with the sealed courier bag and showing all sides before opening) guarantees swift verification and immediate replacement without dispute."
   },
   {
     category: 'Payments & Security',

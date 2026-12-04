@@ -52,6 +52,7 @@ export const createRazorpayOrder = async (payload) => {
       customerDetails: payload.customerDetails,
       couponCode: payload.couponCode || "",
       userId: payload.userId || null,
+      giftMessage: typeof payload.giftMessage === "string" ? payload.giftMessage.trim() : "",
     };
   } else {
     const numericAmount = Math.round(Number(payload.amount));

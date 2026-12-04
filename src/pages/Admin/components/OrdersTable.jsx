@@ -3,7 +3,7 @@ import {
   ShoppingBag, Eye, X, Printer, MapPin, Truck, Phone, Mail, User,
   CreditCard, Box, Search, Filter, Copy, Check, ExternalLink, RefreshCw,
   Clock, AlertCircle, ChevronDown, CheckCircle2, FileText, ArrowRight,
-  Package, Calendar, Building, Sparkles, Send, ShieldCheck
+  Package, Calendar, Building, Sparkles, Send, ShieldCheck, Gift
 } from "lucide-react";
 import { statusBadgeClasses, ORDER_STATUSES } from "./AdminUtils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -395,11 +395,19 @@ const OrdersTable = ({ orders = [] }) => {
              </div>`
                  : ""
              }
-             <div class="totals-row bold">
+             <div className="totals-row bold">
                <span>Total Paid:</span>
                <span>₹${Number(tot).toLocaleString()}</span>
              </div>
           </div>
+          ${
+            (order.giftMessage || order.giftNote)
+              ? `<div style="clear: both; margin-top: 28px; padding: 14px 18px; background: #faf6f0; border: 1px solid #e6d5b8; border-radius: 8px; font-size: 13px;">
+                  <strong style="color: #811331; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em;">Personalized Gift Message:</strong><br/>
+                  <span style="font-style: italic; color: #333;">"${String(order.giftMessage || order.giftNote).replace(/</g, "&lt;").replace(/>/g, "&gt;")}"</span>
+                </div>`
+              : ""
+          }
           <div class="footer">
             Thank you for shopping with Velouraz High Jewellery.<br/>
             Registered Office: 783, Raj Gold Residency, Flat No. 104, Khatiwala Tank, Indore, MP - 452014
@@ -643,6 +651,11 @@ const OrdersTable = ({ orders = [] }) => {
                           <p className="text-[10px] text-slate-400">
                             {items.length > 1 ? `+${items.length - 1} more items` : "1 Piece"}
                           </p>
+                          {(row.giftMessage || row.giftNote) && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              <Gift size={10} /> Gift Note
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -856,6 +869,12 @@ const OrdersTable = ({ orders = [] }) => {
                       <button onClick={() => handleCopy(rzpPaymentId, "Razorpay ID Copied!")}>
                         <Copy size={10} className="text-slate-400" />
                       </button>
+                    </div>
+                  )}
+                  {(row.giftMessage || row.giftNote) && (
+                    <div className="flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-bold">
+                      <Gift size={11} />
+                      <span>Gift Note</span>
                     </div>
                   )}
                   {awbCode ? (
@@ -1427,6 +1446,31 @@ const OrdersTable = ({ orders = [] }) => {
                     </div>
                   </div>
                 </div>
+
+                {/* Personalized Gift Message Card (shown when customer added a gift note) */}
+                {(selectedOrder.giftMessage || selectedOrder.giftNote) && (
+                  <div className="bg-amber-50/70 p-5 rounded-2xl border border-amber-200/80 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                        <Gift size={14} className="text-[#811331]" /> Personalized Gift Message
+                      </h4>
+                      <button
+                        onClick={() =>
+                          handleCopy(
+                            selectedOrder.giftMessage || selectedOrder.giftNote,
+                            "Gift Message Copied!"
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
+                      >
+                        <Copy size={11} /> Copy Note
+                      </button>
+                    </div>
+                    <p className="text-sm text-slate-800 font-serif italic bg-white/80 p-3.5 rounded-xl border border-amber-200/60 whitespace-pre-wrap">
+                      "{selectedOrder.giftMessage || selectedOrder.giftNote}"
+                    </p>
+                  </div>
+                )}
 
                 {/* ═════════════════════════════════════════════════════════════
                     DEDICATED SHIPPING INFORMATION SECTION (SHIPROCKET)

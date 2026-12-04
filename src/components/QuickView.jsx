@@ -101,17 +101,8 @@ const QuickView = ({ product, onClose }) => {
                   {product.name}
                 </h3>
 
-                {/* Rating & Price */}
+                {/* Price */}
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex gap-1">
-                      {[...Array(5)].map((_, i) => (
-                        <div key={i} className="text-[#C6A664] text-lg">★</div>
-                      ))}
-                    </div>
-                    <span className="text-sm text-[#4A4A4A]/50 font-medium">(128 reviews)</span>
-                  </div>
-
                   <div className="flex items-center gap-3">
                     <span className="text-3xl font-black text-[#C6A664]">
                       ₹{Number(product.price).toLocaleString()}

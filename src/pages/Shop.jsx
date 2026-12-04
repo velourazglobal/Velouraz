@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../components/Firebase';
-import { collection, getDocs, onSnapshot, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import {
   Search, Heart, ShoppingBag, Eye, ChevronRight, ChevronLeft,
   Loader2, SlidersHorizontal, X, RotateCcw, Check, Sparkles, Filter, Tag,
@@ -13,7 +13,7 @@ import QuickView from '../components/QuickView';
 import Breadcrumb from '../components/Breadcrumb';
 import AddToCartModal from '../components/AddToCartModal';
 import { listenToTags } from '../services/tagsService';
-import { isProductNewArrival, isProductBestseller } from '../services/productService';
+import { isProductNewArrival, isProductBestseller, sortNewestProducts } from '../services/productService';
 import OptimizedImage from '../components/common/OptimizedImage';
 import useSEO from '../hooks/useSEO';
 
@@ -37,9 +37,104 @@ export const normalizeCountryKey = (name) => {
   if (!name) return '';
   const clean = name.toLowerCase().trim();
   if (clean === 'thiland' || clean === 'thailand' || clean === 'thai') return 'thailand';
+  if (clean === 'korea' || clean === 'south korea' || clean === 'seoul') return 'southkorea';
+  if (clean === 'paris' || clean === 'france') return 'paris';
+  if (clean === 'dubai' || clean === 'uae' || clean === 'united arab emirates') return 'uae';
   return clean.replace(/[^a-z0-9]/g, '');
 };
 const cKey = normalizeCountryKey;
+
+// Helper to normalize category names (handles singular/plural & aliases like Necklaces -> Necklace)
+const normalizeCategoryKey = (cat) => {
+  if (!cat) return '';
+  const s = String(cat).toLowerCase().trim();
+  if (!s || s === 'all' || s === 'all categories') return 'all';
+  if (s === 'necklaces' || s === 'necklace' || s === 'neckpiece' || s === 'neckpieces') return 'necklace';
+  if (s === 'earrings' || s === 'earring' || s === 'jhumka' || s === 'jhumkas') return 'earrings';
+  if (s === 'rings' || s === 'ring') return 'rings';
+  if (s === 'bracelets' || s === 'bracelet') return 'bracelet';
+  if (s === 'bangles' || s === 'bangle') return 'bangles';
+  if (
+    s === 'bridal wear' ||
+    s === 'bridal' ||
+    s === 'jewellery sets' ||
+    s === 'jewellery set' ||
+    s === 'bridal sets' ||
+    s === 'bridal set' ||
+    s === 'sets' ||
+    s === 'set'
+  ) return 'bridalwear';
+  if (s === 'anklets' || s === 'anklet') return 'anklets';
+  return s.replace(/[^a-z0-9]/g, '').replace(/s$/, '');
+};
+
+const normalizeProductTags = (tags) => {
+  if (Array.isArray(tags)) {
+    return tags
+      .map((t) => (typeof t === 'object' && t !== null ? t.name || t.tag || t.label || '' : t))
+      .map((t) => String(t || '').trim())
+      .filter(Boolean);
+  }
+  if (typeof tags === 'string') {
+    return tags.split(',').map((t) => t.trim()).filter(Boolean);
+  }
+  return [];
+};
+
+const matchesCategoryText = (text, targetKey, targetLower) => {
+  if (!text) return false;
+  const clean = String(text).toLowerCase().trim();
+  if (clean === targetLower || normalizeCategoryKey(clean) === targetKey) return true;
+  const words = clean.split(/[\s,/&|-]+/).filter(Boolean);
+  return words.some((w) => w === targetLower || normalizeCategoryKey(w) === targetKey);
+};
+
+const isProductInStock = (p) => {
+  if (!p) return false;
+  if (p.stock !== undefined && p.stock !== null && p.stock !== '') {
+    return Number(p.stock) > 0;
+  }
+  return p.stock_status !== 'Out of Stock';
+};
+
+const matchesProductCategory = (product, targetCategory) => {
+  if (!product) return false;
+  if (!targetCategory || normalizeCategoryKey(targetCategory) === 'all') return true;
+
+  const targetLower = String(targetCategory).toLowerCase().trim();
+  const targetKey = normalizeCategoryKey(targetCategory);
+
+  const primaryFields = [product.category, product.subcategory, product.productType];
+  if (primaryFields.some((field) => matchesCategoryText(field, targetKey, targetLower))) {
+    return true;
+  }
+
+  const productTags = normalizeProductTags(product.tags);
+  if (productTags.some((tag) => matchesCategoryText(tag, targetKey, targetLower))) {
+    return true;
+  }
+
+  if (targetKey === 'necklace') {
+    const neckAliases = ['choker', 'chokers', 'pendant', 'pendants', 'haar', 'mangalsutra', 'chain', 'chains'];
+    if (
+      primaryFields.some((field) => {
+        const words = String(field || '').toLowerCase().split(/[\s,/&|-]+/).filter(Boolean);
+        return words.some((w) => neckAliases.includes(w));
+      })
+    ) {
+      return true;
+    }
+  }
+
+  const catLower = String(product.category || '').toLowerCase().trim();
+  if (!catLower || catLower === 'uncategorized' || catLower === 'jewellery') {
+    if (matchesCategoryText(product.name, targetKey, targetLower)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const getDynamicCountrySubtitle = (countryName) => {
   if (!countryName) return '';
@@ -337,8 +432,9 @@ const Shop = () => {
   const [availableTags, setAvailableTags] = useState([]);
   const [availability, setAvailability] = useState('all');
 
-  // Dynamic Countries & Coming Soon Metadata
+  // Dynamic Countries & Categories Metadata
   const [dbCountries, setDbCountries] = useState([]);
+  const [dbCategories, setDbCategories] = useState([]);
   const [countriesMetadata, setCountriesMetadata] = useState({});
 
   // Dynamic SEO based on active filters
@@ -523,6 +619,8 @@ const Shop = () => {
       setSelectedTags(['New Arrivals']);
     } else if (filterQuery === 'bestsellers' || filterQuery === 'best-sellers') {
       setSelectedTags(['Bestsellers']);
+    } else if (filterQuery === 'trending') {
+      setSelectedTags(['Trending']);
     } else {
       setSelectedTags([]);
     }
@@ -541,13 +639,24 @@ const Shop = () => {
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
-    const q = query(collection(db, "products"), orderBy("createdAt", "desc"));
-    getDocs(q)
-      .then((snap) => {
+    Promise.all([
+      getDocs(collection(db, "products")),
+      getDocs(collection(db, "categories")).catch(() => null),
+    ])
+      .then(([prodSnap, catSnap]) => {
         if (!isMounted) return;
-        if (!snap.empty) {
-          const dbProducts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          setProducts(dbProducts);
+        if (catSnap && !catSnap.empty) {
+          const catNames = catSnap.docs
+            .map((d) => d.data())
+            .filter((c) => c?.name && c.status !== 'Draft' && c.status !== 'Trash')
+            .map((c) => c.name.trim());
+          setDbCategories(catNames);
+        }
+        if (!prodSnap.empty) {
+          const dbProducts = prodSnap.docs
+            .map((doc) => ({ id: doc.id, ...doc.data() }))
+            .filter((p) => !p.deleted && p.status !== 'Draft' && p.visibility !== 'Hidden');
+          setProducts(dbProducts.length > 0 ? sortNewestProducts(dbProducts) : fallbackProducts);
         } else {
           setProducts(fallbackProducts);
         }
@@ -578,14 +687,49 @@ const Shop = () => {
     }
   }, [maxProductPrice, products.length, searchParams]);
 
-  const categories = ['All', 'Necklace', 'Earrings', 'Rings', 'Bracelet', 'Bangles', 'Bridal Wear'];
-  const materialsList = ['Kundan', 'Polki', 'Gold Plated', 'Silver', 'Pearl', 'Crystal'];
+  const defaultCategories = ['All', 'Necklace', 'Earrings', 'Rings', 'Bracelet', 'Bangles', 'Bridal Wear'];
+  const categories = useMemo(() => {
+    const result = [];
+    const seenKeys = new Set();
+    const addIfUnique = (label) => {
+      if (!label) return;
+      const key = normalizeCategoryKey(label);
+      if (!key || key === 'uncategorized' || key === 'jewellery') return;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        result.push(label);
+      }
+    };
+    defaultCategories.forEach(addIfUnique);
+    dbCategories.forEach(addIfUnique);
+    products.forEach((p) => addIfUnique(p.category));
+    return result;
+  }, [dbCategories, products]);
 
-  // Country options dynamically extracted or curated
+  const materialsList = ['Gold Plated', 'Silver', 'Pearl', 'Crystal'];
+
+  // Country options: only show countries that have in-stock products (deduplicated by normalized key)
   const featuredCountries = ['All', 'Paris', 'Thailand', 'India', 'Japan', 'South Korea'];
   const countryList = useMemo(() => {
-    const fromProducts = Array.from(new Set(products.map(p => p.country).filter(Boolean)));
-    const combined = Array.from(new Set([...featuredCountries, ...dbCountries, ...fromProducts]));
+    const inStockProducts = products.filter(isProductInStock);
+    const inStockCountryKeys = new Set(
+      inStockProducts
+        .map((p) => normalizeCountryKey(p.country || p.origin))
+        .filter(Boolean)
+    );
+    const fromProducts = inStockProducts.map((p) => p.country || p.origin).filter(Boolean);
+    const combined = ['All'];
+    const seenKeys = new Set(['all']);
+    [...featuredCountries, ...dbCountries, ...fromProducts].forEach((c) => {
+      const clean = String(c || '').trim();
+      if (!clean) return;
+      const key = normalizeCountryKey(clean);
+      if (!key || seenKeys.has(key)) return;
+      if (inStockCountryKeys.has(key)) {
+        seenKeys.add(key);
+        combined.push(clean);
+      }
+    });
     return combined;
   }, [products, dbCountries]);
 
@@ -593,7 +737,7 @@ const Shop = () => {
     const counts = { All: products.length };
     categories.forEach(cat => {
       if (cat === 'All') return;
-      counts[cat] = products.filter(p => p.category?.toLowerCase() === cat.toLowerCase()).length;
+      counts[cat] = products.filter(p => matchesProductCategory(p, cat)).length;
     });
     return counts;
   }, [products, categories]);
@@ -602,7 +746,11 @@ const Shop = () => {
     const counts = { All: products.length };
     countryList.forEach(c => {
       if (c === 'All') return;
-      counts[c] = products.filter(p => p.country?.toLowerCase() === c.toLowerCase()).length;
+      const targetKey = normalizeCountryKey(c);
+      counts[c] = products.filter(p => {
+        const pCountry = p.country || p.origin;
+        return pCountry && normalizeCountryKey(pCountry) === targetKey;
+      }).length;
     });
     return counts;
   }, [products, countryList]);
@@ -644,7 +792,14 @@ const Shop = () => {
       ? selectedTags.filter(t => t !== tagName)
       : [...selectedTags, tagName];
     setSelectedTags(nextTags);
-    updateFilterParam('tag', nextTags);
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('filter');
+    if (nextTags.length === 0) {
+      newParams.delete('tag');
+    } else {
+      newParams.set('tag', nextTags.join(','));
+    }
+    setSearchParams(newParams, { replace: true });
   };
 
   const clearAllFilters = () => {
@@ -674,19 +829,25 @@ const Shop = () => {
   const filteredProducts = products.filter(p => {
     const price = Number(p.price) || 0;
     const queryStr = searchTerm.toLowerCase().trim();
+    const productTags = normalizeProductTags(p.tags);
 
     const matchesSearch = !queryStr ||
       (p.name && p.name.toLowerCase().includes(queryStr)) ||
       (p.category && p.category.toLowerCase().includes(queryStr)) ||
+      (p.subcategory && p.subcategory.toLowerCase().includes(queryStr)) ||
+      (p.productType && p.productType.toLowerCase().includes(queryStr)) ||
       (p.brand && p.brand.toLowerCase().includes(queryStr)) ||
+      (p.material && p.material.toLowerCase().includes(queryStr)) ||
+      (p.stones && p.stones.toLowerCase().includes(queryStr)) ||
+      (p.country && p.country.toLowerCase().includes(queryStr)) ||
       (p.description && p.description.toLowerCase().includes(queryStr)) ||
-      (Array.isArray(p.tags) && p.tags.some(t => String(t).toLowerCase().includes(queryStr)));
+      productTags.some(t => t.toLowerCase().includes(queryStr));
 
-    const matchesCategory = selectedCategory === 'All' ||
-      (p.category && p.category.toLowerCase() === selectedCategory.toLowerCase());
+    const matchesCategory = matchesProductCategory(p, selectedCategory);
 
+    const pCountry = p.country || p.origin;
     const matchesCountry = selectedCountry === 'All' ||
-      (p.country && p.country.toLowerCase() === selectedCountry.toLowerCase());
+      (pCountry && normalizeCountryKey(pCountry) === normalizeCountryKey(selectedCountry));
 
     const matchesPrice = price <= priceLimit;
 
@@ -695,7 +856,8 @@ const Shop = () => {
       return (p.name && p.name.toLowerCase().includes(mat)) ||
         (p.description && p.description.toLowerCase().includes(mat)) ||
         (p.material && p.material.toLowerCase().includes(mat)) ||
-        (Array.isArray(p.tags) && p.tags.some(t => String(t).toLowerCase().includes(mat)));
+        (p.stones && p.stones.toLowerCase().includes(mat)) ||
+        productTags.some(t => t.toLowerCase().includes(mat));
     });
 
     const matchesTags = selectedTags.length === 0 || selectedTags.some(t => {
@@ -711,12 +873,14 @@ const Shop = () => {
         return isProductBestseller(p);
       }
 
-      return Array.isArray(p.tags) && p.tags.some(pt => String(pt).toLowerCase() === tagStr);
+      return productTags.some(pt => pt.toLowerCase() === tagStr) ||
+        (p.tag && String(p.tag).toLowerCase().trim() === tagStr) ||
+        (p.badge && String(p.badge).toLowerCase().trim() === tagStr);
     });
 
     let matchesAvailability = true;
     if (availability === 'inStock') {
-      matchesAvailability = Number(p.stock) > 0;
+      matchesAvailability = isProductInStock(p);
     } else if (availability === 'onSale') {
       matchesAvailability = Number(p.original_price) > Number(p.price);
     }
@@ -725,8 +889,8 @@ const Shop = () => {
   });
 
   const sortedProducts = [...filteredProducts].sort((a, b) => {
-    if (sortBy === 'price-low') return a.price - b.price;
-    if (sortBy === 'price-high') return b.price - a.price;
+    if (sortBy === 'price-low') return (Number(a.price) || 0) - (Number(b.price) || 0);
+    if (sortBy === 'price-high') return (Number(b.price) || 0) - (Number(a.price) || 0);
     if (sortBy === 'bestsellers') return (b.salesCount || b.stock || 0) - (a.salesCount || a.stock || 0);
     return 0;
   });
@@ -832,7 +996,9 @@ const Shop = () => {
         </h4>
         <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
           {countryList.map((c) => {
-            const isSelected = selectedCountry.toLowerCase() === c.toLowerCase();
+            const isSelected = c === 'All'
+              ? selectedCountry === 'All'
+              : normalizeCountryKey(selectedCountry) === normalizeCountryKey(c);
             const cInfo = getCountryDetails(c, countriesMetadata);
             const isComingSoonBadge = c !== 'All' && cInfo?.comingSoon && (countryCounts[c] ?? 0) === 0;
 
@@ -872,7 +1038,9 @@ const Shop = () => {
         </h4>
         <div className="space-y-1">
           {categories.map((cat) => {
-            const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
+            const isSelected = cat === 'All'
+              ? selectedCategory === 'All'
+              : normalizeCategoryKey(selectedCategory) === normalizeCategoryKey(cat);
             return (
               <button
                 key={cat}
@@ -991,7 +1159,17 @@ const Shop = () => {
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                   {searchTerm && (
-                    <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black">
+                    <button
+                      onClick={() => {
+                        setSearchTerm('');
+                        const newParams = new URLSearchParams(searchParams);
+                        newParams.delete('search');
+                        newParams.delete('q');
+                        newParams.delete('item');
+                        setSearchParams(newParams, { replace: true });
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black"
+                    >
                       <X size={14} />
                     </button>
                   )}
@@ -1043,13 +1221,15 @@ const Shop = () => {
                   {selectedCategory !== 'All' && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#2e0e43]/10 text-[#2e0e43] rounded-full text-xs font-medium">
                       Category: {selectedCategory}
-                      <X size={12} className="cursor-pointer hover:scale-110" onClick={() => setSelectedCategory('All')} />
+                      <X size={12} className="cursor-pointer hover:scale-110" onClick={() => { setSelectedCategory('All'); updateFilterParam('category', 'All'); }} />
                     </span>
                   )}
 
                   {selectedCountry !== 'All' && (() => {
                     const cInfo = getCountryDetails(selectedCountry, countriesMetadata);
-                    const isCS = cInfo?.comingSoon && (countryCounts[selectedCountry] ?? 0) === 0;
+                    const matchingCountryKey = countryList.find(c => c !== 'All' && normalizeCountryKey(c) === normalizeCountryKey(selectedCountry));
+                    const countForCountry = matchingCountryKey ? (countryCounts[matchingCountryKey] ?? 0) : 0;
+                    const isCS = cInfo?.comingSoon && countForCountry === 0;
                     return (
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium shadow-xs ${isCS ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-[#2e0e43]/10 text-[#2e0e43]'}`}>
                         <span>Country: {selectedCountry}</span>
@@ -1062,7 +1242,7 @@ const Shop = () => {
                   {priceLimit < maxProductPrice && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#2e0e43]/10 text-[#2e0e43] rounded-full text-xs font-medium">
                       Max: ₹{Number(priceLimit).toLocaleString()}
-                      <X size={12} className="cursor-pointer hover:scale-110" onClick={() => setPriceLimit(maxProductPrice)} />
+                      <X size={12} className="cursor-pointer hover:scale-110" onClick={() => { setPriceLimit(maxProductPrice); updateFilterParam('maxPrice', null); }} />
                     </span>
                   )}
 
@@ -1090,7 +1270,18 @@ const Shop = () => {
                   {searchTerm && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#2e0e43]/10 text-[#2e0e43] rounded-full text-xs font-medium">
                       "{searchTerm}"
-                      <X size={12} className="cursor-pointer hover:scale-110" onClick={() => setSearchTerm('')} />
+                      <X
+                        size={12}
+                        className="cursor-pointer hover:scale-110"
+                        onClick={() => {
+                          setSearchTerm('');
+                          const newParams = new URLSearchParams(searchParams);
+                          newParams.delete('search');
+                          newParams.delete('q');
+                          newParams.delete('item');
+                          setSearchParams(newParams, { replace: true });
+                        }}
+                      />
                     </span>
                   )}
 

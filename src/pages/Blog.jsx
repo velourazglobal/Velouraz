@@ -2,7 +2,7 @@ import { getOptimizedImageUrl, getImageSrcSet, handleImageError } from '../confi
 import React, { useState, useEffect } from 'react';
 import { db } from '../components/Firebase';
 import { collection, getDocs, query, orderBy } from 'firebase/firestore';
-import { Search, Calendar, Clock, ArrowRight, BookOpen } from 'lucide-react';
+import { Search, Calendar, Clock, ArrowRight, BookOpen, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Breadcrumb from '../components/Breadcrumb';
@@ -219,6 +219,26 @@ const Blog = () => {
             </button>
           </div>
         )}
+
+        {/* Bottom Redirect to Shop CTA */}
+        <div className="mt-14 pt-10 border-t border-[#E7DEC8] text-center space-y-4">
+          <p className="text-xs uppercase tracking-[0.28em] font-bold text-[#C8A97A]">
+            Discover the Craft
+          </p>
+          <h3 className="text-2xl sm:text-3xl font-light text-[#2A2623]" style={{ fontFamily: SERIF }}>
+            Ready to Explore Our Jewellery?
+          </h3>
+          <div className="pt-1">
+            <Link
+              to="/shop"
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full bg-[#2e0e43] text-white text-xs font-bold uppercase tracking-[0.22em] hover:bg-[#C8A97A] hover:text-[#14061F] transition-all duration-300 shadow-md hover:shadow-lg"
+            >
+              <ShoppingBag size={15} />
+              <span>Explore Shop</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

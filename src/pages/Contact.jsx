@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Mail, Phone, MapPin, ChevronDown, Instagram, Send, Clock,
+  Mail, Phone, MapPin, ChevronDown, Instagram, Clock,
   MessageCircle, Globe, Award, Sparkles, CheckCircle2, ArrowRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -35,12 +35,28 @@ const Contact = () => {
   const handleSubmit = (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitted(true);
-      setFormData({ name: '', email: '', subject: 'General Inquiry', message: '' });
-      setTimeout(() => setSubmitted(false), 5000);
-    }, 800);
+
+    const cleanName = formData.name.trim();
+    const cleanEmail = formData.email.trim();
+    const cleanSubject = formData.subject.trim();
+    const cleanMessage = formData.message.trim();
+
+    const whatsappMessage = [
+      "Hello Velouraz Concierge,",
+      "",
+      `*Name:* ${cleanName}`,
+      `*Email:* ${cleanEmail}`,
+      `*Inquiry Type:* ${cleanSubject}`,
+      `*Message:* ${cleanMessage}`
+    ].join("\n");
+
+    const whatsappUrl = `https://wa.me/918349440045?text=${encodeURIComponent(whatsappMessage)}`;
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+
+    setIsSubmitting(false);
+    setSubmitted(true);
+    setFormData({ name: '', email: '', subject: 'General Inquiry', message: '' });
+    setTimeout(() => setSubmitted(false), 5000);
   };
 
   const fadeUp = {
@@ -239,7 +255,7 @@ const Contact = () => {
                       className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm font-medium flex items-center gap-2.5"
                     >
                       <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                      <span>Thank you! Your message has been sent to Velouraz Concierge.</span>
+                      <span>Thank you! Your inquiry details have been opened in WhatsApp (+91 83494 40045).</span>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -311,8 +327,8 @@ const Contact = () => {
                       disabled={isSubmitting}
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-3 bg-[#2e0e43] hover:bg-[#451463] text-white text-xs font-bold uppercase tracking-[0.2em] rounded-xl shadow-md transition-all cursor-pointer hover:shadow-lg disabled:opacity-50"
                     >
-                      <span>{isSubmitting ? 'Sending...' : 'Send Message'}</span>
-                      <Send size={14} className={isSubmitting ? 'animate-bounce' : 'transition-transform'} />
+                      <span>{isSubmitting ? 'Opening WhatsApp...' : 'Send via WhatsApp'}</span>
+                      <MessageCircle size={15} className={isSubmitting ? 'animate-bounce' : 'transition-transform'} />
                     </button>
                   </div>
                 </form>

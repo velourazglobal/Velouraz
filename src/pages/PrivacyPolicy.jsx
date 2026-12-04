@@ -95,7 +95,7 @@ const PrivacyPolicy = () => {
               <ul className="grid sm:grid-cols-2 gap-3 pt-2">
                 {[
                   "Process and fulfil your orders",
-                  "Process payments and refunds",
+                  "Process payments and replacements",
                   "Arrange delivery and shipping",
                   "Communicate with you regarding your order",
                   "Provide customer support",

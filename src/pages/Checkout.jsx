@@ -68,6 +68,35 @@ const Checkout = () => {
   const isBuyNow = Boolean(buyNowItem);
   const checkoutItems = isBuyNow ? [buyNowItem] : cartItems;
 
+  // Personalized gift message carried from Cart or entered on Checkout
+  const [giftMessage, setGiftMessage] = useState(() => {
+    if (typeof location.state?.giftMessage === "string") {
+      return location.state.giftMessage;
+    }
+    try {
+      return sessionStorage.getItem("velouraz_gift_message") || "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    if (typeof location.state?.giftMessage === "string") {
+      setGiftMessage(location.state.giftMessage);
+    }
+  }, [location.state?.giftMessage]);
+
+  const handleGiftMessageChange = (val) => {
+    setGiftMessage(val);
+    try {
+      if (val.trim()) {
+        sessionStorage.setItem("velouraz_gift_message", val.trim());
+      } else {
+        sessionStorage.removeItem("velouraz_gift_message");
+      }
+    } catch {}
+  };
+
   useEffect(() => {
     if (location.state?.buyNowItem) {
       setBuyNowItem(location.state.buyNowItem);
@@ -414,6 +443,7 @@ const Checkout = () => {
         },
         couponCode: appliedCoupon?.code || "",
         userId: user?.uid || null,
+        giftMessage: giftMessage.trim(),
       });
 
       // Save user address asynchronously
@@ -462,6 +492,7 @@ const Checkout = () => {
                 paymentMethod: "RAZORPAY",
                 paymentStatus: "PAID",
                 razorpayPaymentId: response.razorpay_payment_id,
+                giftMessage: giftMessage.trim(),
                 shippingAddress: {
                   name: cleanName,
                   email: cleanEmail,
@@ -489,6 +520,9 @@ const Checkout = () => {
             if (clearCart) {
               await clearCart();
             }
+            try {
+              sessionStorage.removeItem("velouraz_gift_message");
+            } catch {}
 
             // Store recent order reference in sessionStorage for unauthenticated guest viewing
             try {
@@ -503,7 +537,7 @@ const Checkout = () => {
             console.error("Payment verification failure:", verifyErr);
             alert(
               verifyErr.message ||
-                "Payment verification could not be completed. If money was debited from your bank account, it will be automatically confirmed or refunded."
+                "Payment verification could not be completed. If money was debited from your bank account, it will be automatically confirmed or reversed by your bank."
             );
             setLoading(false);
           }
@@ -729,11 +763,16 @@ const Checkout = () => {
                     <span className="font-normal text-[#2A2623]">₹{subtotal.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-[#7B6D63]">
-                    <span>Insured Delivery</span>
+                    <span>Delivery Charges</span>
                     <span className={shippingFee === 0 ? "font-semibold text-emerald-700 uppercase tracking-wider text-[14px]" : "font-semibold text-[#2A2623] tracking-wider text-[14px]"}>
                       {shippingFee === 0 ? 'FREE' : `₹${shippingFee}`}
                     </span>
                   </div>
+                  {subtotal > 0 && subtotal < 1999 && (
+                    <p className="text-[12px] text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-200/50">
+                      Add ₹{(1999 - subtotal).toLocaleString()} more to unlock FREE Delivery!
+                    </p>
+                  )}
                   {appliedCoupon && (
                     <div className="flex justify-between text-emerald-700">
                       <span>Discount ({appliedCoupon.code})</span>
@@ -1089,7 +1128,7 @@ const Checkout = () => {
 
               <div className="bg-white p-4 rounded-2xl border border-[#D8CBBE]/40 text-center space-y-1 shadow-2xs">
                 <Package size={20} className="mx-auto text-[#2e0e43]" />
-                <h5 className="text-xs font-semibold uppercase tracking-wider text-[#2A2623] font-sans">Premium Packaging</h5>
+                <h5 className="text-xs font-semibold uppercase tracking-wider text-[#2A2623] font-sans">Provide Velvet Box</h5>
                 <p className="text-[14px] text-[#7B6D63] font-serif">Signature Velouraz box</p>
               </div>
             </div>
@@ -1138,6 +1177,22 @@ const Checkout = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Personalized Gift Message */}
+              <div className="space-y-2 pt-2 border-t border-[#D8CBBE]/30 font-sans">
+                <label className="text-xs font-semibold uppercase tracking-wider text-[#2e0e43] flex items-center gap-1.5">
+                  <Gift size={14} className="text-[#C8A46A]" />
+                  Personalized Gift Message
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Optional: Add a special message to include with your order..."
+                  value={giftMessage}
+                  onChange={(e) => handleGiftMessageChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#FDFAF5] border border-[#D8CBBE] rounded-xl text-xs text-[#2A2623] outline-none focus:border-[#2e0e43] resize-none"
+                />
               </div>
 
               {/* Coupon Code Section */}
@@ -1197,11 +1252,16 @@ const Checkout = () => {
                 </div>
 
                 <div className="flex justify-between text-[#7B6D63]">
-                  <span>Insured Shipping Fee</span>
-                  <span className="font-semibold text-emerald-700 uppercase tracking-wider text-[14px]">
+                  <span>Delivery Charges</span>
+                  <span className={shippingFee === 0 ? "font-semibold text-emerald-700 uppercase tracking-wider text-[14px]" : "font-semibold text-[#2A2623] tracking-wider text-[14px]"}>
                     {shippingFee === 0 ? 'FREE' : `₹${shippingFee}`}
                   </span>
                 </div>
+                {subtotal > 0 && subtotal < 1999 && (
+                  <p className="text-[12px] text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-200/50">
+                    Add ₹{(1999 - subtotal).toLocaleString()} more to unlock FREE Delivery!
+                  </p>
+                )}
 
                 {appliedCoupon && (
                   <div className="flex justify-between text-emerald-700 font-medium bg-emerald-50 p-2 rounded-lg border border-emerald-200 text-xs">

@@ -86,21 +86,20 @@ const fallbackCountries = [
   "Thailand", "France", "Spain", "Germany", "United Kingdom"
 ];
 
-const trendingTags = ['Kundan', 'Pearls', 'Bangles', 'Choker', 'Gold Plated', 'Silver', 'Rings'];
-
 const getCountryFlag = (name = "") => {
   const n = name.toLowerCase();
   if (n.includes("turkey")) return "🇹🇷";
   if (n.includes("japan")) return "🇯🇵";
   if (n.includes("india")) return "🇮🇳";
   if (n.includes("korea")) return "🇰🇷";
-  if (n.includes("europe") || n.includes("france")) return "⚜️";
+  if (n.includes("france") || n.includes("paris")) return "🇫🇷";
+  if (n.includes("europe")) return "⚜️";
   if (n.includes("china")) return "🇨🇳";
-  if (n.includes("emirates") || n.includes("uae")) return "🇦🇪";
+  if (n.includes("emirates") || n.includes("uae") || n.includes("dubai")) return "🇦🇪";
   if (n.includes("italy")) return "🇮🇹";
   if (n.includes("sri lanka")) return "🇱🇰";
   if (n.includes("brazil")) return "🇧🇷";
-  if (n.includes("thailand")) return "🇹🇭";
+  if (n.includes("thailand") || n.includes("thiland")) return "🇹🇭";
   if (n.includes("spain")) return "🇪🇸";
   if (n.includes("germany")) return "🇩🇪";
   if (n.includes("uk") || n.includes("united kingdom")) return "🇬🇧";
@@ -506,10 +505,23 @@ const SearchOverlayModal = ({ onClose }) => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
+  const activeProducts = useMemo(() => {
+    return products.filter((p) => !p.deleted && p.status !== "Draft" && p.visibility !== "Hidden");
+  }, [products]);
+
+  const availableProducts = useMemo(() => {
+    return activeProducts.filter((p) => {
+      if (p.stock !== undefined && p.stock !== null && p.stock !== "") {
+        return Number(p.stock) > 0;
+      }
+      return p.stock_status !== "Out of Stock";
+    });
+  }, [activeProducts]);
+
   const searchResults = useMemo(() => {
     if (!queryStr.trim()) return [];
     const q = queryStr.toLowerCase().trim();
-    return products.filter(p => {
+    return activeProducts.filter(p => {
       const nameMatch = p.name?.toLowerCase().includes(q);
       const catMatch = p.category?.toLowerCase().includes(q);
       const matMatch = p.material?.toLowerCase().includes(q);
@@ -517,7 +529,7 @@ const SearchOverlayModal = ({ onClose }) => {
       const tagMatch = Array.isArray(p.tags) && p.tags.some(t => String(t).toLowerCase().includes(q));
       return nameMatch || catMatch || matMatch || countryMatch || tagMatch;
     }).slice(0, 8);
-  }, [queryStr, products]);
+  }, [queryStr, activeProducts]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -527,10 +539,8 @@ const SearchOverlayModal = ({ onClose }) => {
     }
   };
 
-  const handleTagClick = (tag) => {
-    const cleanTag = tag.replace(/[^a-zA-Z0-9 ]/g, '').trim();
-    setQueryStr(cleanTag);
-    navigate(`/shop?search=${encodeURIComponent(cleanTag)}`);
+  const handleCategoryClick = (categoryName) => {
+    navigate(`/shop?category=${encodeURIComponent(categoryName)}`);
     onClose();
   };
 
@@ -544,27 +554,35 @@ const SearchOverlayModal = ({ onClose }) => {
     onClose();
   };
 
-  const luxuryTrendingChips = [
-    { label: "💎 Kundan Chokers", query: "Kundan" },
-    { label: "✨ Diamond Rings", query: "Rings" },
-    { label: "👑 Royal Bangles", query: "Bangles" },
-    { label: "🌊 Pearl Edit", query: "Pearls" },
-    { label: "🥇 Gold Plated", query: "Gold Plated" },
-    { label: "💍 Solitaires", query: "Solitaire font" },
-  ];
+  const availableCountries = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    availableProducts.forEach((p) => {
+      const raw = (p.country || p.origin || "").trim();
+      if (!raw) return;
+      const key = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push({ name: raw, flag: getCountryFlag(raw) });
+    });
+    return list;
+  }, [availableProducts]);
 
-  const countrySuggestions = [
-    { name: "India", flag: "🇮🇳" },
-    { name: "Japan", flag: "🇯🇵" },
-    { name: "Turkey", flag: "🇹🇷" },
-    { name: "South Korea", flag: "🇰🇷" },
-    { name: "France", flag: "🇫🇷" },
-    { name: "Thailand", flag: "🇹🇭" },
-    { name: "United Arab Emirates", flag: "🇦🇪" },
-    { name: "Italy", flag: "🇮🇹" },
-    { name: "United Kingdom", flag: "🇬🇧" },
-    { name: "Spain", flag: "🇪🇸" },
-  ];
+  const availableCategories = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    availableProducts.forEach((p) => {
+      const raw = (p.category || "").trim();
+      if (!raw) return;
+      const lower = raw.toLowerCase();
+      if (lower === "uncategorized" || lower === "jewellery" || lower === "all") return;
+      const key = lower.replace(/[^a-z0-9]/g, "").replace(/s$/, "");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push(raw);
+    });
+    return list;
+  }, [availableProducts]);
 
   return (
     <div className="fixed inset-0 z-[200] flex flex-col justify-start">
@@ -633,47 +651,51 @@ const SearchOverlayModal = ({ onClose }) => {
             )}
           </form>
 
-          {/* Curated Trending Chips & Country Collections */}
+          {/* Available Countries & Available Categories */}
           <div className="space-y-3">
 
-            {/* World Edit Country Suggestions */}
-            <div className="space-y-1.5">
-              <span className="text-xs sm:text-sm font-sans font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#C8A46A] flex items-center gap-1.5">
-                <Globe2 size={13} className="text-[#C8A46A]" /> Explore Country Collections (World Edit):
-              </span>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
-                {countrySuggestions.map((c) => (
-                  <button
-                    key={c.name}
-                    type="button"
-                    onClick={() => handleCountryClick(c.name)}
-                    className="shrink-0 px-3 py-1 sm:px-3.5 sm:py-1.5 bg-[#2e0e43]/40 hover:bg-[#C8A46A] hover:text-[#14061F] border border-[#C8A46A]/40 rounded-full text-xs sm:text-sm font-sans font-medium text-[#F0D5A8] transition-all duration-300 cursor-pointer shadow-xs flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <span>{c.flag}</span>
-                    <span>{c.name}</span>
-                  </button>
-                ))}
+            {/* Available Country Collections */}
+            {availableCountries.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="text-xs sm:text-sm font-sans font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#C8A46A] flex items-center gap-1.5">
+                  <Globe2 size={13} className="text-[#C8A46A]" /> Available Countries:
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+                  {availableCountries.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => handleCountryClick(c.name)}
+                      className="shrink-0 px-3 py-1 sm:px-3.5 sm:py-1.5 bg-[#2e0e43]/40 hover:bg-[#C8A46A] hover:text-[#14061F] border border-[#C8A46A]/40 rounded-full text-xs sm:text-sm font-sans font-medium text-[#F0D5A8] transition-all duration-300 cursor-pointer shadow-xs flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <span>{c.flag}</span>
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Popular Product Searches */}
-            <div className="space-y-1.5">
-              <span className="text-xs sm:text-sm font-sans font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#C5B39A]/80 block">
-                Popular Styles:
-              </span>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
-                {luxuryTrendingChips.map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => handleTagClick(chip.query)}
-                    className="shrink-0 px-3 py-1 sm:px-3.5 sm:py-1.5 bg-white/5 hover:bg-[#C8A46A] hover:text-[#14061F] border border-[#C8A46A]/20 rounded-full text-xs sm:text-sm font-sans font-medium text-[#E5C794] transition-all duration-300 cursor-pointer shadow-xs whitespace-nowrap"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
+            {/* Available Categories */}
+            {availableCategories.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="text-xs sm:text-sm font-sans font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#C5B39A]/80 block">
+                  Available Categories:
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+                  {availableCategories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => handleCategoryClick(cat)}
+                      className="shrink-0 px-3 py-1 sm:px-3.5 sm:py-1.5 bg-white/5 hover:bg-[#C8A46A] hover:text-[#14061F] border border-[#C8A46A]/20 rounded-full text-xs sm:text-sm font-sans font-medium text-[#E5C794] transition-all duration-300 cursor-pointer shadow-xs whitespace-nowrap"
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
 

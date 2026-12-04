@@ -83,6 +83,7 @@ export default async function handler(req, res) {
       customerDetails,
       couponCode,
       userId,
+      giftMessage,
       // Backward compatibility for raw amount test calls
       amount: rawAmount,
       currency: rawCurrency = "INR",
@@ -273,6 +274,13 @@ export default async function handler(req, res) {
         });
       }
 
+      const rawGiftMsg = typeof giftMessage === "string"
+        ? giftMessage
+        : typeof customerDetails.giftMessage === "string"
+        ? customerDetails.giftMessage
+        : "";
+      const cleanGiftMessage = rawGiftMsg.trim().slice(0, 500);
+
       // 5. Generate internal order ID
       const orderNumber = `VLZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -293,6 +301,7 @@ export default async function handler(req, res) {
             customerName: cleanName,
             customerEmail: cleanEmail,
             customerPhone: cleanPhone,
+            ...(cleanGiftMessage ? { giftMessage: cleanGiftMessage.slice(0, 250) } : {}),
           },
         }),
       });
@@ -343,6 +352,7 @@ export default async function handler(req, res) {
         shippingFee,
         discountAmount,
         couponDetails: appliedCouponData,
+        giftMessage: cleanGiftMessage,
         totalAmount: finalTotal,
         total: finalTotal,
         currency: "INR",

@@ -7,7 +7,6 @@ import {
   Trash2,
   ArrowLeft,
   ShieldCheck,
-  Truck,
   Minus,
   Plus,
   CheckCircle2,
@@ -16,16 +15,16 @@ import {
   ChevronRight,
   Gift,
   Lock,
-  RefreshCw,
   ArrowRight,
-  Sparkles,
-  Package
+  Sparkles
 } from "lucide-react";
 import Breadcrumb from "../components/Breadcrumb";
 import { useStore } from "../hooks/useStore";
 import { useAuth } from "../components/useAuth";
 import { motion, AnimatePresence } from "framer-motion";
 import { getOptimizedImageUrl, getThumbnailUrl, handleImageError } from "../config/cloudinary";
+
+const GIFT_MSG_STORAGE_KEY = "velouraz_gift_message";
 
 const Cart = () => {
   const navigate = useNavigate();
@@ -35,10 +34,22 @@ const Cart = () => {
   const [loading, setLoading] = useState(true);
   const [liveStocks, setLiveStocks] = useState({});
 
-  // Gift note state
+  // Gift note state (persisted in sessionStorage across Cart -> Checkout)
   const [showGiftNote, setShowGiftNote] = useState(false);
-  const [giftNoteText, setGiftNoteText] = useState("");
-  const [savedGiftNote, setSavedGiftNote] = useState("");
+  const [giftNoteText, setGiftNoteText] = useState(() => {
+    try {
+      return sessionStorage.getItem(GIFT_MSG_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [savedGiftNote, setSavedGiftNote] = useState(() => {
+    try {
+      return sessionStorage.getItem(GIFT_MSG_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
 
   useEffect(() => {
     setItems(cartItems);
@@ -92,8 +103,29 @@ const Cart = () => {
   const itemCount = items.reduce((sum, i) => sum + (i.quantity || 1), 0);
 
   const handleSaveGiftNote = () => {
-    setSavedGiftNote(giftNoteText);
+    const cleanNote = giftNoteText.trim();
+    setGiftNoteText(cleanNote);
+    setSavedGiftNote(cleanNote);
+    try {
+      if (cleanNote) {
+        sessionStorage.setItem(GIFT_MSG_STORAGE_KEY, cleanNote);
+      } else {
+        sessionStorage.removeItem(GIFT_MSG_STORAGE_KEY);
+      }
+    } catch {}
     setShowGiftNote(false);
+  };
+
+  const handleProceedToCheckout = () => {
+    const activeNote = (showGiftNote ? giftNoteText : savedGiftNote).trim();
+    try {
+      if (activeNote) {
+        sessionStorage.setItem(GIFT_MSG_STORAGE_KEY, activeNote);
+      } else {
+        sessionStorage.removeItem(GIFT_MSG_STORAGE_KEY);
+      }
+    } catch {}
+    navigate("/checkout", { state: { giftMessage: activeNote } });
   };
 
   if (loading) {
@@ -104,8 +136,7 @@ const Cart = () => {
     );
   }
 
-  const shippingFee = subtotal >= 1999 || subtotal === 0 ? 0 : 99;
-  const total = subtotal + shippingFee;
+  const total = subtotal;
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] font-sans text-[#2A2623]">
@@ -300,46 +331,6 @@ const Cart = () => {
                 </AnimatePresence>
               </div>
 
-              {/* Trust Highlights Suite Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E8DFD5] shadow-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
-
-                  {/* Premium Packaging */}
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#FAF6F0] border border-[#C8A46A]/30 flex items-center justify-center text-[#C8A46A] shrink-0 shadow-inner">
-                      <Package size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#2A2623] font-sans">Premium Packaging</h4>
-                      <p className="text-[14px] text-[#7B6D63] font-serif">Velvet Gift Boxed</p>
-                    </div>
-                  </div>
-
-                  {/* Free Shipping */}
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#FAF6F0] border border-[#C8A46A]/30 flex items-center justify-center text-[#C8A46A] shrink-0 shadow-inner">
-                      <Truck size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#2A2623] font-sans">Insured Shipping</h4>
-                      <p className="text-[14px] text-[#7B6D63] font-serif">Safe doorstep delivery</p>
-                    </div>
-                  </div>
-
-                  {/* Express Delivery */}
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#FAF6F0] border border-[#C8A46A]/30 flex items-center justify-center text-[#C8A46A] shrink-0 shadow-inner">
-                      <RefreshCw size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#2A2623] font-sans">4–5 Days Delivery</h4>
-                      <p className="text-[14px] text-[#7B6D63] font-serif">Fast insured doorstep transit</p>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-
               {/* Assurance Banner Card */}
               <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FAF6F0] to-[#F5EFE8] border border-[#C8A46A]/30 flex items-center justify-between gap-3 shadow-xs">
                 <div className="flex items-center gap-3">
@@ -394,20 +385,6 @@ const Cart = () => {
                       <span className="font-normal text-[#2A2623] text-sm sm:text-base">₹{cartDiscount.toLocaleString()}</span>
                     </div>
 
-                    {/* Delivery Charges */}
-                    <div className="flex justify-between items-center text-[#7B6D63]">
-                      <span>Delivery Charges</span>
-                      <span className={shippingFee === 0 ? "text-emerald-700 font-semibold text-xs" : "font-normal text-sm sm:text-base text-[#2A2623]"}>
-                        {shippingFee === 0 ? "FREE" : `₹${shippingFee}`}
-                      </span>
-                    </div>
-                    {subtotal > 0 && subtotal < 1999 && (
-                      <p className="text-[12px] text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-200/50">
-                        Add ₹{(1999 - subtotal).toLocaleString()} more to unlock FREE Delivery!
-                      </p>
-                    )}
-
-
                     {/* GST Included */}
                     <div className="flex justify-between items-center text-[#7B6D63]">
                       <span>Estimated GST</span>
@@ -433,7 +410,7 @@ const Cart = () => {
                       </span>
                     </div>
                     <p className="text-[14px] text-[#7B6D63] font-serif text-right">
-                      Inclusive of all applicable taxes
+                      Inclusive of all applicable taxes • Delivery calculated at checkout
                     </p>
                   </div>
 
@@ -488,7 +465,7 @@ const Cart = () => {
 
                   {/* Primary Checkout Action Button (Desktop View) */}
                   <button
-                    onClick={() => navigate("/checkout")}
+                    onClick={handleProceedToCheckout}
                     disabled={items.length === 0}
                     className="hidden lg:flex w-full bg-[#2e0e43] text-white py-3.5 px-6 rounded-xl text-xs font-semibold uppercase tracking-[0.25em] hover:bg-[#1A0829] active:scale-[0.99] transition-all duration-300 shadow-md hover:shadow-xl disabled:opacity-40 disabled:cursor-not-allowed items-center justify-center gap-2 group cursor-pointer"
                   >
@@ -528,7 +505,7 @@ const Cart = () => {
           </div>
 
           <button
-            onClick={() => navigate("/checkout")}
+            onClick={handleProceedToCheckout}
             className="bg-[#2e0e43] text-white py-3 px-5 rounded-xl text-xs font-semibold uppercase tracking-[0.18em] hover:bg-[#1A0829] active:scale-95 transition-all shadow-md flex items-center gap-2 shrink-0 cursor-pointer"
           >
             <span>Checkout</span>

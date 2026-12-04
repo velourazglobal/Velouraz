@@ -6,7 +6,7 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
 import { db } from '../../components/Firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError } from '../../config/cloudinary';
+import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError, handleVideoError } from '../../config/cloudinary';
 
 import 'swiper/css';
 import 'swiper/css/navigation';
@@ -86,11 +86,7 @@ const CardItem = ({ item }) => {
   useEffect(() => {
     let interval;
     if (videoSrc && videoRef.current) {
-      if (isHovered) {
-        videoRef.current.play().catch(() => {});
-      } else {
-        videoRef.current.pause();
-      }
+      videoRef.current.play().catch(() => {});
     } else if (!videoSrc && isHovered) {
       // Switch immediately to 2nd image on hover when video is absent
       setCurrentImageIndex(1);
@@ -125,12 +121,14 @@ const CardItem = ({ item }) => {
         {videoSrc ? (
           <video
             ref={videoRef}
-            src={getOptimizedVideoUrl(videoSrc)}
-            poster={getVideoPosterUrl(videoSrc, { fallback: defaultImg })}
-            preload="none"
+            src={getOptimizedVideoUrl(videoSrc, { width: 360, quality: 'auto:low' })}
+            poster={getVideoPosterUrl(videoSrc, { width: 360, fallback: defaultImg })}
+            preload="auto"
+            autoPlay
             loop
             muted
             playsInline
+            onError={(e) => handleVideoError(e, videoSrc)}
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         ) : (
