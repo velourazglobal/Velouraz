@@ -397,7 +397,7 @@ export default async function handler(req, res) {
           </table>
         </div>
         <p style="font-size: 13px; color: #8a8292; line-height: 1.5;">
-          Please ensure the jewellery piece is safely placed in its original velvet box or protective packaging ready for the courier pickup.
+          Please ensure the jewellery piece is safely placed in its original elegant packaging or protective pouch ready for the courier pickup.
         </p>
       `;
     } else if (subType === "REJECTED") {

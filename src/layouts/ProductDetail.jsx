@@ -398,19 +398,6 @@ const ProductDetail = () => {
   return (
     <div className="min-h-screen bg-[#FBF9F5] font-sans text-[#14111E] selection:bg-[#14111E] selection:text-[#FBF9F5]">
 
-      {/* Sticky Floating Back Button (Accessible on Mobile & Desktop) */}
-      <div className="fixed top-20 sm:top-24 left-3 sm:left-6 z-40">
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label="Go back to previous page"
-          className="group flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-full bg-white/95 hover:bg-white text-[#14111E] hover:text-[#C8A46A] border border-[#C8A46A]/30 backdrop-blur-md shadow-[0_4px_20px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_25px_rgba(200,164,106,0.25)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer font-sans text-xs sm:text-sm font-semibold tracking-wide"
-        >
-          <ArrowLeft size={16} className="transition-transform duration-300 group-hover:-translate-x-1 text-[#C8A46A]" />
-          <span>Back</span>
-        </button>
-      </div>
-
       {/* Exact High Luxury Header Banner (Preserved Hero Breadcrumb Banner) */}
       <div className="relative w-full bg-[#120E15] py-8 pt-[170px] pb-10 border-b border-[#C8A46A]/20 text-center overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(200,169,122,0.14),transparent_75%)] pointer-events-none" />
@@ -426,7 +413,20 @@ const ProductDetail = () => {
       </div>
 
       {/* Main Stage Showcase Container */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 py-8 lg:py-16 pb-36">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 pt-6 lg:pt-10 pb-36">
+        {/* Back Button (In-flow above product stage so it never overlaps header or breadcrumb) */}
+        <div className="mb-6">
+          <button
+            type="button"
+            onClick={handleBack}
+            aria-label="Go back to previous page"
+            className="group inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-full bg-white/95 hover:bg-white text-[#14111E] hover:text-[#C8A46A] border border-[#C8A46A]/30 shadow-[0_4px_20px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_25px_rgba(200,164,106,0.25)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer font-sans text-xs sm:text-sm font-semibold tracking-wide"
+          >
+            <ArrowLeft size={16} className="transition-transform duration-300 group-hover:-translate-x-1 text-[#C8A46A]" />
+            <span>Back</span>
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
 
           {/* Left Column: $1B High Jewelry Gallery Suite */}
@@ -484,27 +484,7 @@ const ProductDetail = () => {
                     />
 
                     {/* Floating Luxury Badges */}
-                    <div className="absolute top-4 left-4 flex flex-col gap-2 pointer-events-none z-10">
-                      {isOutOfStock && (
-                        <span className="bg-[#14111E] text-white px-3.5 py-1.5 rounded-full text-[14px] uppercase font-bold tracking-[0.22em] shadow-md border border-[#C8A46A]/30 font-sans flex items-center gap-1.5">
-                          SOLD OUT
-                        </span>
-                      )}
-                      {discountPercent > 0 && !isOutOfStock && (
-                        <span className="bg-[#14111E] text-[#FBF9F5] px-3.5 py-1.5 rounded-full text-[14px] uppercase font-bold tracking-[0.22em] shadow-md border border-[#C8A46A]/30 font-sans flex items-center gap-1.5">
-                          <Sparkles size={11} className="text-[#C8A46A]" /> {discountPercent}% Privilege Savings
-                        </span>
-                      )}
-                      {product.stock <= 5 && product.stock > 0 && (
-                        <span className="bg-[#FAF6F0] text-[#8C6D38] border border-[#C8A46A]/40 px-3.5 py-1.5 rounded-full text-[14px] uppercase font-bold tracking-[0.2em] shadow-xs backdrop-blur-md font-sans">
-                          Limited Atelier Edition ({product.stock} Left)
-                        </span>
-                      )}
-                      <span className="bg-white/95 text-[#14111E] border border-[#E5D7C5] px-3.5 py-1.5 rounded-full text-[14px] uppercase font-bold tracking-[0.2em] shadow-xs backdrop-blur-md flex items-center gap-1.5 font-sans">
-                        <Gem size={11} className="text-[#C8A46A]" /> 100% Anti-Tarnish Lustre
-                      </span>
-                    </div>
-
+                    
                     {/* Lightbox Zoom Indicator */}
                     <div className="absolute bottom-4 right-4 bg-white/90 text-[#14111E] p-3 rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-all duration-300 backdrop-blur-md cursor-pointer hover:scale-110 border border-[#E5D7C5]">
                       <ZoomIn size={16} />

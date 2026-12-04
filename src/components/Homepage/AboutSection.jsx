@@ -23,7 +23,7 @@ const PILLARS = [
   {
     icon: <ShieldCheck className="w-5 h-5 text-[#B89355]" />,
     title: "Artisan Provenance",
-    description: "Each heirloom creation arrives in signature velvet presentation boxes with verified authenticity."
+    description: "Each heirloom creation arrives in elegant packaging with verified authenticity."
   }
 ];
 

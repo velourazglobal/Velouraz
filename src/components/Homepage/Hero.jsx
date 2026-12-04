@@ -14,7 +14,7 @@ const SERIF = "'Cormorant Garamond', Georgia, serif";
 const usps = [
   { icon: <Globe size={16} strokeWidth={1.2} />, title: 'Inspired by Cultures', desc: 'Curated from across the world' },
   { icon: <Gem size={16} strokeWidth={1.2} />, title: 'Premium Quality', desc: 'Crafted to last, made to shine' },
-  { icon: <Package size={16} strokeWidth={1.2} />, title: 'Provide Velvet Box', desc: 'Signature Velouraz box' },
+  { icon: <Package size={16} strokeWidth={1.2} />, title: 'Elegant Packaging', desc: 'Signature Velouraz presentation' },
   { icon: <Truck size={16} strokeWidth={1.2} />, title: '4–5 Days Delivery', desc: 'Fast insured transit' },
   { icon: <ShieldCheck size={16} strokeWidth={1.2} />, title: 'Secure Payments', desc: 'Shop with confidence' },
 ];
