@@ -80,9 +80,15 @@ const Cart = () => {
     await removeFromCart(id);
   };
 
-  const subtotal = items.reduce((sum, i) => sum + (Number(i.price) * (i.quantity || 1)), 0);
-  const originalTotal = items.reduce((sum, i) => sum + (Number(i.original_price || i.price) * (i.quantity || 1)), 0);
-  const productSavings = originalTotal - subtotal;
+  const subtotal = items.reduce((sum, i) => sum + (Number(i.price || 0) * (i.quantity || 1)), 0);
+  const originalTotal = items.reduce((sum, i) => {
+    const unitPrice = Number(i.price || 0);
+    const origPrice = Number(i.original_price || 0);
+    const effectiveOriginal = origPrice > unitPrice ? origPrice : unitPrice;
+    return sum + effectiveOriginal * (i.quantity || 1);
+  }, 0);
+  const productSavings = Math.max(0, originalTotal - subtotal);
+  const cartDiscount = 0;
   const itemCount = items.reduce((sum, i) => sum + (i.quantity || 1), 0);
 
   const handleSaveGiftNote = () => {
@@ -379,21 +385,14 @@ const Cart = () => {
                     {/* Price Subtotal */}
                     <div className="flex justify-between items-center text-[#7B6D63]">
                       <span>Subtotal ({itemCount} {itemCount === 1 ? 'item' : 'items'})</span>
-                      <span className="font-normal text-[#2A2623] text-sm sm:text-base">₹{originalTotal.toLocaleString()}</span>
+                      <span className="font-normal text-[#2A2623] text-sm sm:text-base">₹{subtotal.toLocaleString()}</span>
                     </div>
 
-                    {/* Product Savings / Discount */}
-                    {productSavings > 0 ? (
-                      <div className="flex justify-between items-center text-emerald-700">
-                        <span>Bespoke Discount</span>
-                        <span className="font-normal text-sm sm:text-base">−₹{productSavings.toLocaleString()}</span>
-                      </div>
-                    ) : (
-                      <div className="flex justify-between items-center text-[#7B6D63]">
-                        <span>Discount</span>
-                        <span className="font-normal text-sm sm:text-base">—</span>
-                      </div>
-                    )}
+                    {/* Discount */}
+                    <div className="flex justify-between items-center text-[#7B6D63]">
+                      <span>Discount</span>
+                      <span className="font-normal text-[#2A2623] text-sm sm:text-base">₹{cartDiscount.toLocaleString()}</span>
+                    </div>
 
                     {/* Delivery Charges */}
                     <div className="flex justify-between items-center text-[#7B6D63]">
