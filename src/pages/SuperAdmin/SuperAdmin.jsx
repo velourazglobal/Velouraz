@@ -229,7 +229,7 @@ const SuperAdmin = () => {
     });
 
     const snapOrders = onSnapshot(collection(db, "orders"), (snapshot) => {
-      const allOrders = sortNewest(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const allOrders = sortNewest(snapshot.docs.map((d) => ({ ...d.data(), id: d.id })));
       // Show only confirmed paid orders in Super Admin panel
       setOrders(allOrders.filter(isPaidOrder));
     });

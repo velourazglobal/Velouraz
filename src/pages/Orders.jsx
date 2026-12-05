@@ -186,12 +186,13 @@ const Orders = () => {
 
     let mapUserId = new Map();
     let mapEmail = new Map();
+    let mapShippingEmail = new Map();
     let mapDirect = new Map();
 
     const reconciledIds = new Set();
 
     const combineAndSetOrders = () => {
-      const combinedMap = new Map([...mapDirect, ...mapUserId, ...mapEmail]);
+      const combinedMap = new Map([...mapDirect, ...mapUserId, ...mapEmail, ...mapShippingEmail]);
       const allOrders = Array.from(combinedMap.values());
 
       // Reconcile any PENDING orders that have a razorpayOrderId once
@@ -203,10 +204,11 @@ const Orders = () => {
         }
       });
 
-      // Keep confirmed/paid orders (plus explicit queryOrderId lookup or active guest lookup)
-      const explicitLookup = queryOrderId || (!user ? recentGuestOrderId : "");
+      // Keep confirmed/paid orders (only show a PENDING order while actively returning from checkout success)
       const list = allOrders.filter(
-        (o) => isConfirmedOrPaidOrder(o) || (explicitLookup && (o.id === explicitLookup || o.orderId === explicitLookup))
+        (o) =>
+          isConfirmedOrPaidOrder(o) ||
+          (isPaymentSuccess && queryOrderId && (o.id === queryOrderId || o.orderId === queryOrderId))
       );
 
       list.sort((a, b) => {
@@ -227,7 +229,7 @@ const Orders = () => {
         directRef,
         (snap) => {
           if (snap.exists()) {
-            mapDirect.set(snap.id, { id: snap.id, ...snap.data() });
+            mapDirect.set(snap.id, { ...snap.data(), id: snap.id });
             combineAndSetOrders();
           }
         },
@@ -258,7 +260,7 @@ const Orders = () => {
       (snap1) => {
         mapUserId = new Map();
         snap1.docs.forEach((docSnap) => {
-          mapUserId.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+          mapUserId.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
         });
         combineAndSetOrders();
       },
@@ -270,6 +272,7 @@ const Orders = () => {
 
     // Real-time Query 2: by email
     let unsub2 = () => {};
+    let unsub3 = () => {};
     if (cleanEmail) {
       const q2 = query(ordersRef, where("email", "==", cleanEmail));
       unsub2 = onSnapshot(
@@ -277,12 +280,27 @@ const Orders = () => {
         (snap2) => {
           mapEmail = new Map();
           snap2.docs.forEach((docSnap) => {
-            mapEmail.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+            mapEmail.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
           });
           combineAndSetOrders();
         },
         (err2) => {
           console.warn("Real-time orders by email notice:", err2);
+        }
+      );
+
+      const q3 = query(ordersRef, where("shippingAddress.email", "==", cleanEmail));
+      unsub3 = onSnapshot(
+        q3,
+        (snap3) => {
+          mapShippingEmail = new Map();
+          snap3.docs.forEach((docSnap) => {
+            mapShippingEmail.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
+          });
+          combineAndSetOrders();
+        },
+        (err3) => {
+          console.warn("Real-time orders by shippingAddress.email notice:", err3);
         }
       );
     }
@@ -291,8 +309,9 @@ const Orders = () => {
       unsubDirect();
       unsub1();
       unsub2();
+      unsub3();
     };
-  }, [user, navigate, queryOrderId]);
+  }, [user, navigate, queryOrderId, isPaymentSuccess]);
 
   // Handle Shiprocket Live Tracking Lookup
   const handleTrackLookup = async (targetCode) => {

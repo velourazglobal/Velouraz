@@ -19,6 +19,12 @@ import {
   DEFAULT_PICKUP_LOCATION
 } from "../../../services/shiprocketService";
 
+const normalizeOrderStatus = (raw) => {
+  const s = String(raw || "").trim().toLowerCase();
+  const match = ORDER_STATUSES.find((st) => st.toLowerCase() === s);
+  return match || raw || "Order Placed";
+};
+
 const OrdersTable = ({ orders = [] }) => {
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState("");
@@ -26,7 +32,11 @@ const OrdersTable = ({ orders = [] }) => {
   const [paymentFilter, setPaymentFilter] = useState("all");
 
   // Selection & Modal States
-  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedOrderState, setSelectedOrder] = useState(null);
+  const selectedOrder = useMemo(() => {
+    if (!selectedOrderState) return null;
+    return orders.find((o) => o.id === selectedOrderState.id) || selectedOrderState;
+  }, [orders, selectedOrderState]);
   const [copyFeedback, setCopyFeedback] = useState("");
 
   // Packed Modal State
@@ -726,7 +736,7 @@ const OrdersTable = ({ orders = [] }) => {
                     <td className="px-4 py-4 min-w-[150px]">
                       <div className="relative">
                         <select
-                          value={currentOrderStatus}
+                          value={normalizeOrderStatus(currentOrderStatus)}
                           onChange={(e) => handleStatusChange(row, e.target.value)}
                           className={`w-full py-1.5 pl-2.5 pr-6 rounded-lg text-xs font-bold uppercase tracking-wide border cursor-pointer appearance-none transition-all ${statusBadgeClasses(
                             currentOrderStatus
@@ -907,7 +917,7 @@ const OrdersTable = ({ orders = [] }) => {
                 <div className="flex items-center justify-between pt-2">
                   <div className="relative">
                     <select
-                      value={currentOrderStatus}
+                      value={normalizeOrderStatus(currentOrderStatus)}
                       onChange={(e) => handleStatusChange(row, e.target.value)}
                       className="py-1 px-2.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold uppercase text-slate-700"
                     >
@@ -1403,7 +1413,7 @@ const OrdersTable = ({ orders = [] }) => {
                           Update Order Status:
                         </label>
                         <select
-                          value={selectedOrder.orderStatus || selectedOrder.status || "Order Placed"}
+                          value={normalizeOrderStatus(selectedOrder.orderStatus || selectedOrder.status)}
                           onChange={(e) => handleStatusChange(selectedOrder, e.target.value)}
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold uppercase text-xs text-slate-800 outline-none focus:border-[#811331] cursor-pointer"
                         >

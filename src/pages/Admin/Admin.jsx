@@ -279,7 +279,7 @@ const Admin = () => {
   useEffect(() => {
     if (!adminUser) return undefined;
     const subscribe = (name, setter) => onSnapshot(collection(db, name), (snapshot) => {
-      setter(sortNewest(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))));
+      setter(sortNewest(snapshot.docs.map((item) => ({ ...item.data(), id: item.id }))));
     }, (error) => console.warn(`Could not listen to ${name}:`, error));
     const stopProducts = listenToProducts(setProducts, (error) => console.warn("Could not listen to products:", error));
     const stopTrashed = listenToTrashedProducts(setTrashedProducts, (error) => console.warn("Could not listen to trashed products:", error));

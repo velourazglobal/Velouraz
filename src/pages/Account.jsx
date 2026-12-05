@@ -194,6 +194,7 @@ const Account = () => {
     const ordersRef = collection(db, "orders");
     let mapUserId = new Map();
     let mapEmail = new Map();
+    let mapShippingEmail = new Map();
     const reconciledIds = new Set();
 
     const parseDate = (val) => {
@@ -205,7 +206,7 @@ const Account = () => {
     };
 
     const combineAndUpdate = () => {
-      const mergedMap = new Map([...mapUserId, ...mapEmail]);
+      const mergedMap = new Map([...mapUserId, ...mapEmail, ...mapShippingEmail]);
       const allOrders = Array.from(mergedMap.values());
 
       // Reconcile any PENDING order with a razorpayOrderId once
@@ -229,7 +230,7 @@ const Account = () => {
       (snap1) => {
         mapUserId = new Map();
         snap1.docs.forEach((docSnap) => {
-          mapUserId.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+          mapUserId.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
         });
         combineAndUpdate();
       },
@@ -238,8 +239,9 @@ const Account = () => {
       }
     );
 
-    // Real-time listener 2: by email
+    // Real-time listener 2: by email & shippingAddress.email
     let unsub2 = () => {};
+    let unsub3 = () => {};
     if (cleanEmail) {
       const q2 = query(ordersRef, where("email", "==", cleanEmail));
       unsub2 = onSnapshot(
@@ -247,7 +249,7 @@ const Account = () => {
         (snap2) => {
           mapEmail = new Map();
           snap2.docs.forEach((docSnap) => {
-            mapEmail.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+            mapEmail.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
           });
           combineAndUpdate();
         },
@@ -255,11 +257,27 @@ const Account = () => {
           console.warn("[Account] Real-time orders by email notice:", err2?.message);
         }
       );
+
+      const q3 = query(ordersRef, where("shippingAddress.email", "==", cleanEmail));
+      unsub3 = onSnapshot(
+        q3,
+        (snap3) => {
+          mapShippingEmail = new Map();
+          snap3.docs.forEach((docSnap) => {
+            mapShippingEmail.set(docSnap.id, { ...docSnap.data(), id: docSnap.id });
+          });
+          combineAndUpdate();
+        },
+        (err3) => {
+          console.warn("[Account] Real-time orders by shippingAddress.email notice:", err3?.message);
+        }
+      );
     }
 
     return () => {
       unsub1();
       unsub2();
+      unsub3();
     };
   }, [user, authLoading]);
 
