@@ -318,8 +318,8 @@ const ComingSoonShowcase = ({ country, meta, onClearFilter }) => {
               <Package size={16} />
             </div>
             <div>
-              <p className="text-xs font-bold text-[#2A2623] uppercase tracking-wider">Royal Velvet Box</p>
-              <p className="text-[11px] text-[#7B6D63]">Signature bespoke keepsake box</p>
+              <p className="text-xs font-bold text-[#2A2623] uppercase tracking-wider">Elegant Packaging</p>
+              <p className="text-[11px] text-[#7B6D63]">Signature bespoke presentation</p>
             </div>
           </div>
           <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#FAF7F2] border border-[#EFE8DC] shadow-xs">
@@ -706,7 +706,29 @@ const Shop = () => {
     return result;
   }, [dbCategories, products]);
 
-  const materialsList = ['Gold Plated', 'Silver', 'Pearl', 'Crystal'];
+  const materialsList = [
+    '925 Sterling Silver',
+    'Genuine Pearls',
+    'Natural Gemstones',
+    'Jade',
+    'Miyuki Glass Beads',
+    'Abalone Shell',
+    'Enamel Craft',
+    'Gold Plated',
+    'Italian Mesh',
+  ];
+
+  const materialSynonyms = {
+    '925 sterling silver': ['925 sterling silver', 'sterling silver', '925 silver'],
+    'genuine pearls': ['genuine pearls', 'genuine pearl', 'pearl'],
+    'natural gemstones': ['natural gemstones', 'natural gemstone', 'gemstone'],
+    'jade': ['jade'],
+    'miyuki glass beads': ['miyuki glass beads', 'miyuki glass bead', 'miyuki'],
+    'abalone shell': ['abalone shell', 'abalone'],
+    'enamel craft': ['enamel craft', 'enamel'],
+    'gold plated': ['gold plated', 'gold-plated'],
+    'italian mesh': ['italian mesh', 'mesh'],
+  };
 
   // Country options: only show countries that have in-stock products (deduplicated by normalized key)
   const featuredCountries = ['All', 'Paris', 'Thailand', 'India', 'Japan', 'South Korea'];
@@ -853,11 +875,14 @@ const Shop = () => {
 
     const matchesMaterial = selectedMaterials.length === 0 || selectedMaterials.some(m => {
       const mat = m.toLowerCase();
-      return (p.name && p.name.toLowerCase().includes(mat)) ||
-        (p.description && p.description.toLowerCase().includes(mat)) ||
-        (p.material && p.material.toLowerCase().includes(mat)) ||
-        (p.stones && p.stones.toLowerCase().includes(mat)) ||
-        productTags.some(t => t.toLowerCase().includes(mat));
+      const terms = materialSynonyms[mat] || [mat];
+      return terms.some(term =>
+        (p.name && p.name.toLowerCase().includes(term)) ||
+        (p.description && p.description.toLowerCase().includes(term)) ||
+        (p.material && p.material.toLowerCase().includes(term)) ||
+        (p.stones && p.stones.toLowerCase().includes(term)) ||
+        productTags.some(t => t.toLowerCase().includes(term))
+      );
     });
 
     const matchesTags = selectedTags.length === 0 || selectedTags.some(t => {

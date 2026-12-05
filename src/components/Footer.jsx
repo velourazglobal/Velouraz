@@ -45,8 +45,8 @@ const Footer = () => {
   const valueProps = [
     {
       icon: <Package className="w-5 h-5 text-[#B89355]" />,
-      title: "Provide Velvet Box",
-      subtitle: "Luxury Velvet Box & Care Kit"
+      title: "Elegant Packaging",
+      subtitle: "Signature Keepsake & Care Kit"
     },
     {
       icon: <Truck className="w-5 h-5 text-[#B89355]" />,
