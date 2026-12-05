@@ -145,12 +145,19 @@ const OrdersTable = ({ orders = [] }) => {
         timestamp: nowIso,
       };
 
-      await updateDoc(orderRef, {
+      const updatePayload = {
         orderStatus: newStatus,
         status: newStatus,
+        shippingStatus: newStatus,
         trackingHistory: [...existingHistory, statusEvent],
         updatedAt: serverTimestamp(),
-      });
+      };
+
+      if (order.shipping && typeof order.shipping === "object") {
+        updatePayload["shipping.currentStatus"] = newStatus;
+      }
+
+      await updateDoc(orderRef, updatePayload);
 
       // Update currently selected modal order if open
       if (selectedOrder && selectedOrder.id === order.id) {
@@ -158,6 +165,10 @@ const OrdersTable = ({ orders = [] }) => {
           ...prev,
           orderStatus: newStatus,
           status: newStatus,
+          shippingStatus: newStatus,
+          ...(prev.shipping && typeof prev.shipping === "object"
+            ? { shipping: { ...prev.shipping, currentStatus: newStatus } }
+            : {}),
           trackingHistory: [...existingHistory, statusEvent],
         }));
       }
@@ -424,9 +435,9 @@ const OrdersTable = ({ orders = [] }) => {
   // Filtered Orders calculation
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // 0. Always show only PAID orders
+      // 0. Always show only PAID/captured orders
       const payStatus = (order.paymentStatus || "").toUpperCase();
-      if (payStatus !== "PAID") return false;
+      if (payStatus !== "PAID" && payStatus !== "SUCCESS" && payStatus !== "CAPTURED") return false;
 
       // 1. Search filter
       const q = searchQuery.trim().toLowerCase();

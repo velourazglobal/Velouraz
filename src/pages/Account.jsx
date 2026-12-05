@@ -3,7 +3,7 @@ import { useAuth } from "../components/useAuth";
 import { db, auth } from "../components/Firebase";
 import { updateProfile } from "firebase/auth";
 import {
-  doc, getDoc, setDoc, updateDoc, collection, getDocs,
+  doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot,
   query, where, orderBy, serverTimestamp
 } from "firebase/firestore";
 import { useNavigate, Link } from "react-router-dom";
@@ -18,6 +18,27 @@ import {
 
 import { generateInvoicePDF } from "../utils/invoice";
 import { syncUserGuestOrders } from "../services/otpService";
+
+const isConfirmedOrPaidOrder = (order) => {
+  if (!order) return false;
+  const payStatus = String(order.paymentStatus || "").trim().toUpperCase();
+  if (payStatus === "PAID" || payStatus === "SUCCESS" || payStatus === "CAPTURED") return true;
+  const ordStatus = String(order.orderStatus || order.status || "").trim().toLowerCase();
+  if (ordStatus && ordStatus !== "pending" && ordStatus !== "failed") return true;
+  return false;
+};
+
+const resolveOrderStatus = (order) => {
+  if (!order) return "Confirmed";
+  return (
+    order.orderStatus ||
+    order.status ||
+    order.shipping?.currentStatus ||
+    order.shippingStatus ||
+    order.shipping?.status ||
+    "Confirmed"
+  );
+};
 
 const formatOrderDate = (order) => {
   if (!order) return new Date().toLocaleDateString("en-IN");
@@ -157,73 +178,89 @@ const Account = () => {
     loadProfileData();
   }, [user, authLoading, navigate]);
 
-  // ── Orders loader (identical strategy to Orders.jsx) ──────────────────────
+  // ── Real-time Orders listener (synchronized with Admin Panel & Orders.jsx) ──
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading || !user) return undefined;
 
-    const fetchOrders = async () => {
-      try {
-        const cleanEmail = (user.email || "").trim().toLowerCase();
-        console.log("[Account DEBUG] fetchOrders start | uid:", user.uid, "| email:", cleanEmail);
+    const cleanEmail = (user.email || "").trim().toLowerCase();
 
-        // Step 1: sync guest orders
-        if (user.uid && cleanEmail) {
-          try {
-            const synced = await syncUserGuestOrders(user.uid, cleanEmail);
-            console.log("[Account DEBUG] syncUserGuestOrders linked:", synced, "orders");
-          } catch (syncErr) {
-            console.warn("[Account] Guest order sync notice:", syncErr?.message);
-          }
-        }
+    // Sync guest orders by email so they link to user.uid
+    if (user.uid && cleanEmail) {
+      syncUserGuestOrders(user.uid, cleanEmail).catch((syncErr) => {
+        console.warn("[Account] Guest order sync notice:", syncErr?.message);
+      });
+    }
 
-        const ordersRef = collection(db, "orders");
-        const orderMap = new Map();
+    const ordersRef = collection(db, "orders");
+    let mapUserId = new Map();
+    let mapEmail = new Map();
+    const reconciledIds = new Set();
 
-        // Query A: by userId
-        try {
-          const q1 = query(ordersRef, where("userId", "==", user.uid));
-          const snap1 = await getDocs(q1);
-          console.log("[Account DEBUG] Query by userId returned:", snap1.size, "docs");
-          snap1.docs.forEach((docSnap) => {
-            orderMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
-          });
-        } catch (e1) {
-          console.error("[Account] Order query by userId FAILED:", e1?.message, e1);
-        }
-
-        // Query B: by email
-        if (cleanEmail) {
-          try {
-            const q2 = query(ordersRef, where("email", "==", cleanEmail));
-            const snap2 = await getDocs(q2);
-            console.log("[Account DEBUG] Query by email returned:", snap2.size, "docs");
-            snap2.docs.forEach((docSnap) => {
-              orderMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
-            });
-          } catch (e2) {
-            console.error("[Account] Order query by email FAILED:", e2?.message, e2);
-          }
-        }
-
-        const list = Array.from(orderMap.values());
-        console.log("[Account DEBUG] Total unique orders to display:", list.length);
-
-        const parseDate = (val) => {
-          if (!val) return 0;
-          if (typeof val === "number") return val;
-          if (val?.seconds) return val.seconds * 1000;
-          const p = new Date(val).getTime();
-          return isNaN(p) ? 0 : p;
-        };
-        list.sort((a, b) => parseDate(b.createdAt || b.orderDate) - parseDate(a.createdAt || a.orderDate));
-        setOrders(list);
-        console.log("[Account DEBUG] setOrders called with", list.length, "orders");
-      } catch (err) {
-        console.error("[Account] Error fetching orders:", err);
-      }
+    const parseDate = (val) => {
+      if (!val) return 0;
+      if (typeof val === "number") return val;
+      if (val?.seconds) return val.seconds * 1000;
+      const p = new Date(val).getTime();
+      return isNaN(p) ? 0 : p;
     };
 
-    fetchOrders();
+    const combineAndUpdate = () => {
+      const mergedMap = new Map([...mapUserId, ...mapEmail]);
+      const allOrders = Array.from(mergedMap.values());
+
+      // Reconcile any PENDING order with a razorpayOrderId once
+      allOrders.forEach((o) => {
+        const payStatus = String(o.paymentStatus || "").toUpperCase();
+        if (payStatus === "PENDING" && o.razorpayOrderId && !reconciledIds.has(o.id)) {
+          reconciledIds.add(o.id);
+          fetch(`/api/verify-payment?orderId=${encodeURIComponent(o.id)}`).catch(() => {});
+        }
+      });
+
+      const confirmedList = allOrders.filter(isConfirmedOrPaidOrder);
+      confirmedList.sort((a, b) => parseDate(b.createdAt || b.orderDate) - parseDate(a.createdAt || a.orderDate));
+      setOrders(confirmedList);
+    };
+
+    // Real-time listener 1: by userId
+    const q1 = query(ordersRef, where("userId", "==", user.uid));
+    const unsub1 = onSnapshot(
+      q1,
+      (snap1) => {
+        mapUserId = new Map();
+        snap1.docs.forEach((docSnap) => {
+          mapUserId.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+        });
+        combineAndUpdate();
+      },
+      (err1) => {
+        console.warn("[Account] Real-time orders by userId notice:", err1?.message);
+      }
+    );
+
+    // Real-time listener 2: by email
+    let unsub2 = () => {};
+    if (cleanEmail) {
+      const q2 = query(ordersRef, where("email", "==", cleanEmail));
+      unsub2 = onSnapshot(
+        q2,
+        (snap2) => {
+          mapEmail = new Map();
+          snap2.docs.forEach((docSnap) => {
+            mapEmail.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+          });
+          combineAndUpdate();
+        },
+        (err2) => {
+          console.warn("[Account] Real-time orders by email notice:", err2?.message);
+        }
+      );
+    }
+
+    return () => {
+      unsub1();
+      unsub2();
+    };
   }, [user, authLoading]);
 
   const handleLogout = async () => {
@@ -561,7 +598,12 @@ const Account = () => {
                                 <Package size={20} />
                               </div>
                               <div>
-                                <p className="text-base font-bold text-[#2A2623] font-mono">#{order.orderNumber || order.id?.slice(0, 10).toUpperCase()}</p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-base font-bold text-[#2A2623] font-mono">#{order.orderNumber || order.id?.slice(0, 10).toUpperCase()}</p>
+                                  <span className="px-2.5 py-0.5 bg-[#2e0e43]/10 text-[#2e0e43] text-xs font-bold uppercase tracking-wider rounded-full">
+                                    {resolveOrderStatus(order)}
+                                  </span>
+                                </div>
                                 <p className="text-[16px] text-[#7B6D63]">
                                   {order.items?.length || 1} item(s) • {formatOrderDate(order)}
                                 </p>
@@ -625,7 +667,7 @@ const Account = () => {
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="px-3 py-1 bg-[#2e0e43]/10 text-[#2e0e43] text-[16px] font-bold uppercase tracking-wider rounded-full">
-                                {order.orderStatus || order.status || "Processing"}
+                                {resolveOrderStatus(order)}
                               </span>
                               {order.replacementStatus && (
                                 <span className="px-2.5 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1">

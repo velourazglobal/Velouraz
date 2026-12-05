@@ -43,6 +43,15 @@ const getStageIndex = (status = "") => {
   return 0; // Order Placed
 };
 
+const isConfirmedOrPaidOrder = (order) => {
+  if (!order) return false;
+  const payStatus = String(order.paymentStatus || "").trim().toUpperCase();
+  if (payStatus === "PAID" || payStatus === "SUCCESS" || payStatus === "CAPTURED") return true;
+  const ordStatus = String(order.orderStatus || order.status || "").trim().toLowerCase();
+  if (ordStatus && ordStatus !== "pending" && ordStatus !== "failed") return true;
+  return false;
+};
+
 const Orders = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -179,14 +188,32 @@ const Orders = () => {
     let mapEmail = new Map();
     let mapDirect = new Map();
 
+    const reconciledIds = new Set();
+
     const combineAndSetOrders = () => {
       const combinedMap = new Map([...mapDirect, ...mapUserId, ...mapEmail]);
-      const list = Array.from(combinedMap.values());
+      const allOrders = Array.from(combinedMap.values());
+
+      // Reconcile any PENDING orders that have a razorpayOrderId once
+      allOrders.forEach((o) => {
+        const payStatus = String(o.paymentStatus || "").toUpperCase();
+        if (payStatus === "PENDING" && o.razorpayOrderId && !reconciledIds.has(o.id)) {
+          reconciledIds.add(o.id);
+          fetch(`/api/verify-payment?orderId=${encodeURIComponent(o.id)}`).catch(() => {});
+        }
+      });
+
+      // Keep confirmed/paid orders (plus explicit queryOrderId lookup or active guest lookup)
+      const explicitLookup = queryOrderId || (!user ? recentGuestOrderId : "");
+      const list = allOrders.filter(
+        (o) => isConfirmedOrPaidOrder(o) || (explicitLookup && (o.id === explicitLookup || o.orderId === explicitLookup))
+      );
+
       list.sort((a, b) => {
         // Keep newly created order at top if targetLookupId matches
         if (targetLookupId && (a.id === targetLookupId || a.orderId === targetLookupId)) return -1;
         if (targetLookupId && (b.id === targetLookupId || b.orderId === targetLookupId)) return 1;
-        return parseOrderDate(b.createdAt) - parseOrderDate(a.createdAt);
+        return parseOrderDate(b.createdAt || b.orderDate) - parseOrderDate(a.createdAt || a.orderDate);
       });
       setOrders(list);
       setLoading(false);
@@ -378,10 +405,13 @@ const Orders = () => {
 
   // Filter History Orders
   const filteredOrders = orders.filter((order) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      !q ||
+      order.id.toLowerCase().includes(q) ||
+      String(order.orderNumber || "").toLowerCase().includes(q) ||
       order.items?.some((item) =>
-        item.name?.toLowerCase().includes(searchQuery.toLowerCase())
+        item.name?.toLowerCase().includes(q)
       );
 
     if (!matchesSearch) return false;
@@ -586,8 +616,12 @@ const Orders = () => {
                   const shippingObj = order.shipping || {};
                   const awbCode = shippingObj.awbCode || order.trackingNumber || "";
                   const hasShipment = Boolean(awbCode);
-                  const currentStatus = shippingObj.currentStatus || order.shippingStatus || order.orderStatus || "Confirmed";
+                  const currentStatus = order.orderStatus || order.status || shippingObj.currentStatus || order.shippingStatus || shippingObj.status || "Confirmed";
                   const stageIdx = getStageIndex(currentStatus);
+                  const lowerStatus = String(currentStatus).toLowerCase();
+                  const isCancelledOrder = lowerStatus.includes("cancel");
+                  const isReturnOrder = lowerStatus.includes("return");
+                  const isPaidOrder = ["PAID", "SUCCESS", "CAPTURED"].includes(String(order.paymentStatus || "").toUpperCase());
 
                   const repRequest = customerReplacements.find(
                     (r) => r.orderId === order.id || r.orderNumber === order.orderNumber
@@ -609,9 +643,15 @@ const Orders = () => {
                               Order Reference
                             </span>
                             <span className="px-3 py-0.5 bg-[#14111E] text-[#FBF9F5] text-[12px] font-bold uppercase tracking-wider rounded-full font-sans border border-[#C8A46A]/30">
-                              {order.orderStatus || "CONFIRMED"}
+                              {currentStatus}
                             </span>
-                            <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider rounded-full font-sans">
+                            <span
+                              className={`px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-full font-sans border ${
+                                isPaidOrder
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-200"
+                              }`}
+                            >
                               {order.paymentStatus || "PAID"}
                             </span>
                             {rzpPaymentId && (
@@ -662,64 +702,78 @@ const Orders = () => {
                       </div>
 
                       {/* 8-Stage Visual Order Tracking Timeline */}
-                      <div className="bg-[#FAF8F5] p-4 sm:p-5 rounded-2xl border border-[#E5D7C5] space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#786C60] font-sans flex items-center gap-1.5">
-                            <Truck size={13} className="text-[#C8A46A]" /> Order & Dispatch Journey
-                          </span>
-                          <span className="text-[11px] font-semibold text-[#8B6B38] font-sans">
-                            Stage {stageIdx + 1} of 8: <strong className="text-[#14111E]">{TRACKING_STAGES[stageIdx]}</strong>
+                      {isCancelledOrder || isReturnOrder ? (
+                        <div className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between gap-3 ${isCancelledOrder ? "bg-rose-50 border-rose-200 text-rose-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
+                          <div className="flex items-center gap-2.5">
+                            <Package size={16} />
+                            <span className="text-xs font-bold uppercase tracking-wider font-sans">
+                              Order Status: {currentStatus}
+                            </span>
+                          </div>
+                          <span className="text-xs font-sans">
+                            Updated from Velouraz Operations
                           </span>
                         </div>
+                      ) : (
+                        <div className="bg-[#FAF8F5] p-4 sm:p-5 rounded-2xl border border-[#E5D7C5] space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#786C60] font-sans flex items-center gap-1.5">
+                              <Truck size={13} className="text-[#C8A46A]" /> Order & Dispatch Journey
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#8B6B38] font-sans">
+                              Stage {stageIdx + 1} of 8: <strong className="text-[#14111E]">{TRACKING_STAGES[stageIdx]}</strong>
+                            </span>
+                          </div>
 
-                        <div className="overflow-x-auto pb-2 -mx-2 px-2 no-scrollbar">
-                          <div className="flex items-center min-w-[680px] justify-between relative py-2">
-                            {/* Connecting Progress Line */}
-                            <div className="absolute left-6 right-6 top-5 h-0.5 bg-[#E5D7C5] -z-0" />
-                            <div
-                              className="absolute left-6 top-5 h-0.5 bg-[#14111E] -z-0 transition-all duration-500"
-                              style={{ width: `${(stageIdx / (TRACKING_STAGES.length - 1)) * 92}%` }}
-                            />
+                          <div className="overflow-x-auto pb-2 -mx-2 px-2 no-scrollbar">
+                            <div className="flex items-center min-w-[680px] justify-between relative py-2">
+                              {/* Connecting Progress Line */}
+                              <div className="absolute left-6 right-6 top-5 h-0.5 bg-[#E5D7C5] -z-0" />
+                              <div
+                                className="absolute left-6 top-5 h-0.5 bg-[#14111E] -z-0 transition-all duration-500"
+                                style={{ width: `${(stageIdx / (TRACKING_STAGES.length - 1)) * 92}%` }}
+                              />
 
-                            {TRACKING_STAGES.map((stageName, sIdx) => {
-                              const isDone = sIdx < stageIdx;
-                              const isCurrent = sIdx === stageIdx;
+                              {TRACKING_STAGES.map((stageName, sIdx) => {
+                                const isDone = sIdx < stageIdx;
+                                const isCurrent = sIdx === stageIdx;
 
-                              return (
-                                <div key={stageName} className="flex flex-col items-center relative z-10 text-center flex-1">
-                                  <div
-                                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
-                                      isDone
-                                        ? "bg-[#14111E] text-[#FBF9F5] border-2 border-[#C8A46A]"
-                                        : isCurrent
-                                        ? "bg-[#C8A46A] text-[#14111E] ring-4 ring-[#C8A46A]/20 shadow-md scale-110"
-                                        : "bg-white text-slate-400 border-2 border-[#E5D7C5]"
-                                    }`}
-                                  >
-                                    {isDone ? <Check size={11} className="text-[#C8A46A]" /> : <span>{sIdx + 1}</span>}
+                                return (
+                                  <div key={stageName} className="flex flex-col items-center relative z-10 text-center flex-1">
+                                    <div
+                                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
+                                        isDone
+                                          ? "bg-[#14111E] text-[#FBF9F5] border-2 border-[#C8A46A]"
+                                          : isCurrent
+                                          ? "bg-[#C8A46A] text-[#14111E] ring-4 ring-[#C8A46A]/20 shadow-md scale-110"
+                                          : "bg-white text-slate-400 border-2 border-[#E5D7C5]"
+                                      }`}
+                                    >
+                                      {isDone ? <Check size={11} className="text-[#C8A46A]" /> : <span>{sIdx + 1}</span>}
+                                    </div>
+                                    <span
+                                      className={`text-[10px] mt-2 font-sans font-bold whitespace-nowrap ${
+                                        isCurrent
+                                          ? "text-[#14111E] underline decoration-[#C8A46A] decoration-2"
+                                          : isDone
+                                          ? "text-[#4A3E3D]"
+                                          : "text-slate-400"
+                                      }`}
+                                    >
+                                      {stageName}
+                                    </span>
+                                    <span className="text-[9px] text-[#786C60] font-sans mt-0.5 whitespace-nowrap">
+                                      {sIdx === 0 && (order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "Placed")}
+                                      {sIdx === 3 && shippingObj.shipmentDate && new Date(shippingObj.shipmentDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                                      {sIdx === stageIdx && sIdx !== 0 && "Current"}
+                                    </span>
                                   </div>
-                                  <span
-                                    className={`text-[10px] mt-2 font-sans font-bold whitespace-nowrap ${
-                                      isCurrent
-                                        ? "text-[#14111E] underline decoration-[#C8A46A] decoration-2"
-                                        : isDone
-                                        ? "text-[#4A3E3D]"
-                                        : "text-slate-400"
-                                    }`}
-                                  >
-                                    {stageName}
-                                  </span>
-                                  <span className="text-[9px] text-[#786C60] font-sans mt-0.5 whitespace-nowrap">
-                                    {sIdx === 0 && (order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "Placed")}
-                                    {sIdx === 3 && shippingObj.shipmentDate && new Date(shippingObj.shipmentDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-                                    {sIdx === stageIdx && sIdx !== 0 && "Current"}
-                                  </span>
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      )}
 
                       {/* Dedicated Shiprocket Tracking Information Card */}
                       {hasShipment ? (
@@ -812,7 +866,9 @@ const Orders = () => {
                         <div className="bg-[#FAF8F5] p-3.5 sm:p-4 rounded-xl border border-[#E5D7C5] flex items-center gap-3 text-xs text-[#786C60] font-sans">
                           <Sparkles size={16} className="text-[#C8A46A] shrink-0" />
                           <p>
-                            Your handcrafted jewellery order is confirmed and is being packaged in our Indore atelier. Once packed and dispatched, your live Shiprocket courier tracking and AWB details will appear here.
+                            {isPaidOrder
+                              ? `Your handcrafted jewellery order (${currentStatus}) is being handled by our Indore atelier. Once packed and dispatched, your live Shiprocket courier tracking and AWB details will appear here.`
+                              : "Payment verification for this order is currently pending. Once payment is confirmed, your order will be processed by our Indore atelier."}
                           </p>
                         </div>
                       )}
