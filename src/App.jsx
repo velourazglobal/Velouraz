@@ -53,6 +53,13 @@ const AppRoutes = () => {
     location.pathname === "/login" ||
     location.pathname === "/signup";
 
+  const hideFloatingSocialMobile =
+    location.pathname.startsWith("/account") ||
+    location.pathname.startsWith("/orders") ||
+    location.pathname.startsWith("/track-order") ||
+    location.pathname.startsWith("/checkout") ||
+    location.pathname.startsWith("/cart");
+
   return (
     <>
       <ScrollToTop />
@@ -93,8 +100,8 @@ const AppRoutes = () => {
         </Routes>
       </Suspense>
       {!hideChrome && <Footer />}
-      {!hideChrome && <InstagramButton />}
-      {!hideChrome && <WhatsAppButton />}
+      {!hideChrome && <InstagramButton hideOnMobile={hideFloatingSocialMobile} />}
+      {!hideChrome && <WhatsAppButton hideOnMobile={hideFloatingSocialMobile} />}
       {!hideChrome && <AbandonedCartReminder />}
     </>
   );

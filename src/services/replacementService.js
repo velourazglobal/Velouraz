@@ -1,4 +1,28 @@
-import { db } from "../components/Firebase";
+import { auth, db } from "../components/Firebase";
+
+async function getCallerHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  try {
+    if (auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        return headers;
+      }
+    }
+    if (typeof window !== "undefined") {
+      const otpToken = localStorage.getItem("velouraz_session_token");
+      if (otpToken) headers.Authorization = `Bearer ${otpToken}`;
+    }
+  } catch (err) {
+    console.warn("[ReplacementService] Token retrieval notice:", err?.message);
+  }
+  return headers;
+}
+
+async function getAdminHeaders() {
+  return getCallerHeaders();
+}
 import {
   collection,
   doc,
@@ -171,17 +195,21 @@ export function checkOrderEligibility(order, existingRequests = [], policy = DEF
 
   // 1. Payment status check
   const payStatus = String(order.paymentStatus || "").toUpperCase();
-  if (payStatus !== "PAID") {
-    return { eligible: false, reason: "Only fully paid orders are eligible for replacement." };
+  if (!["PAID", "SUCCESS", "CAPTURED", "COD COLLECTED"].includes(payStatus)) {
+    return { eligible: false, reason: "Only fully paid orders are eligible for replacement or return." };
   }
 
-  // 2. Delivery check
+  // 2. Delivery check (exclude Cancelled, Failed Delivery, RTO, and already-returned orders)
   const orderStatus = String(order.orderStatus || order.status || "").toLowerCase();
-  const shippingStatus = String(order.shipping?.status || "").toLowerCase();
-  const isDelivered = orderStatus.includes("delivered") || shippingStatus.includes("delivered");
+  const shippingStatus = String(order.shipping?.status || order.shipmentStatus || "").toLowerCase();
+  const returnStatus = String(order.returnStatus || "").toLowerCase();
+  const hasBlockedKeyword = ["cancel", "rto", "return", "fail", "undelivered"].some(
+    (kw) => orderStatus.includes(kw) || shippingStatus.includes(kw) || (returnStatus && returnStatus !== "none" && returnStatus.includes(kw))
+  );
+  const isDelivered = !hasBlockedKeyword && (orderStatus.includes("delivered") || shippingStatus.includes("delivered"));
 
   if (!isDelivered) {
-    return { eligible: false, reason: "Replacements can only be requested once your order has been delivered." };
+    return { eligible: false, reason: "Returns or replacements can only be requested once your order has been delivered." };
   }
 
   // 3. Duplicate check for this order
@@ -395,11 +423,12 @@ export async function createReplacementRequest({
     console.warn("Could not set replacement flag on order doc:", err);
   }
 
-  // 3. Send notification email to customer
+  // 3. Send notification email to customer (authenticated)
   try {
+    const headers = await getCallerHeaders();
     fetch("/api/send-email", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         type: "replacement",
         subType: "SUBMITTED",
@@ -553,11 +582,12 @@ export async function reviewReplacementRequest({
     } catch (e) {}
   }
 
-  // Trigger email notification
+  // Trigger email notification (admin authenticated)
   try {
+    const headers = await getAdminHeaders();
     fetch("/api/send-email", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         type: "replacement",
         subType: isApproval ? "APPROVED" : "REJECTED",
@@ -586,9 +616,10 @@ export async function bookReversePickup({
 }) {
   if (!requestId) throw new Error("Request ID is required.");
 
+  const headers = await getAdminHeaders();
   const res = await fetch("/api/shiprocket?action=book-reverse-pickup", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       action: "book-reverse-pickup",
       requestId,
@@ -661,11 +692,12 @@ export async function confirmReturnReceived({
 
   await updateDoc(docRef, updatePayload);
 
-  // Send email if inspection passed or return received
+  // Send email if inspection passed or return received (admin authenticated)
   try {
+    const headers = await getAdminHeaders();
     fetch("/api/send-email", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         type: "replacement",
         subType: inspectionStatus === "PASSED" ? "INSPECTION_PASSED" : "RETURN_RECEIVED",
@@ -694,9 +726,10 @@ export async function createReplacementShipment({
 }) {
   if (!requestId) throw new Error("Request ID is required.");
 
+  const headers = await getAdminHeaders();
   const res = await fetch("/api/shiprocket?action=create-replacement-delivery", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       action: "create-replacement-delivery",
       requestId,

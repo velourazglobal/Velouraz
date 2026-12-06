@@ -115,6 +115,14 @@ export const verifyOtp = async (email, otp, orderId = null, displayName = "") =>
     throw new Error(data.message || "Verification code is invalid or has expired.");
   }
 
+  if (data.sessionToken) {
+    try {
+      localStorage.setItem("velouraz_session_token", data.sessionToken);
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
   return data;
 };
 

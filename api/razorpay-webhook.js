@@ -2,41 +2,20 @@ import crypto from "crypto";
 import {
   db,
   doc,
-  getDoc,
   setDoc,
   updateDoc,
   collection,
   query,
   where,
   getDocs,
+  runTransaction,
   serverTimestamp,
+  safeStructuredLog,
 } from "../server-utils/firebaseServer.js";
-import { sendMailWithFallback } from "../server-utils/mailer.js";
-
-// Helper to send order email
-async function sendConfirmedOrderEmail(order) {
-  try {
-    const customerEmail = order.email || order.shippingAddress?.email;
-    if (!customerEmail) return;
-
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    if (!smtpUser || !smtpPass) return;
-
-    const orderId = order.orderNumber || order.id || `VEL-${Date.now()}`;
-    const customerName = order.customerName || order.shippingAddress?.name || "Valued Customer";
-    const totalFormatted = `₹${Number(order.totalAmount || order.total || 0).toLocaleString("en-IN")}`;
-
-    await sendMailWithFallback({
-      from: process.env.SMTP_FROM || `"Velouraz" <${smtpUser}>`,
-      to: customerEmail,
-      subject: `Payment Confirmed — Order #${orderId} | Velouraz`,
-      html: `<p>Dear ${customerName}, your payment for order #${orderId} of ${totalFormatted} has been confirmed. Razorpay Payment ID: ${order.razorpayPaymentId}.</p>`,
-    });
-  } catch (err) {
-    console.error("[Webhook Email Error]:", err);
-  }
-}
+import {
+  confirmOrderPaymentAndDeductStockAtomic,
+  dispatchOrderConfirmationEmailsUnified,
+} from "../server-utils/lifecycleHelpers.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -45,7 +24,9 @@ export default async function handler(req, res) {
 
   try {
     const webhookSignature = req.headers["x-razorpay-signature"];
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || "")
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
 
     if (!webhookSignature) {
       console.warn("[Webhook Warning] Missing x-razorpay-signature header.");
@@ -106,24 +87,30 @@ export default async function handler(req, res) {
 
     console.log(`[Razorpay Webhook Received] Event: ${eventType}, ID: ${eventId}`);
 
-    // Deduplicate webhook events using Firestore processed_webhooks collection
-    if (eventId) {
-      try {
-        const webhookDocRef = doc(db, "processed_webhooks", eventId);
-        const webhookSnap = await getDoc(webhookDocRef);
-        if (webhookSnap.exists()) {
-          console.log(`[Webhook Deduplication] Event ${eventId} was already processed.`);
-          return res.status(200).json({ status: "already_processed", eventId });
+    // Atomic deduplication claim using Firestore transaction (prevents concurrent duplicate processing; allows safe retry on FAILED)
+    const webhookDocRef = eventId ? doc(db, "processed_webhooks", eventId) : null;
+    if (webhookDocRef) {
+      const claimed = await runTransaction(db, async (tx) => {
+        const webhookSnap = await tx.get(webhookDocRef);
+        const existing = webhookSnap.exists() ? webhookSnap.data() : null;
+        if (existing && (existing.status === "PROCESSED" || existing.status === "PROCESSING" || (!existing.status && webhookSnap.exists()))) {
+          return false;
         }
-
-        // Record event ID as processed
-        await setDoc(webhookDocRef, {
-          eventId,
-          eventType,
-          processedAt: serverTimestamp(),
-        });
-      } catch (dedupErr) {
-        console.warn("[Webhook Dedup Store Notice]:", dedupErr?.message);
+        tx.set(
+          webhookDocRef,
+          {
+            eventId,
+            eventType,
+            status: "PROCESSING",
+            claimedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+        return true;
+      });
+      if (!claimed) {
+        safeStructuredLog("razorpay-webhook", "duplicate_event_ignored", { eventId, eventType });
+        return res.status(200).json({ status: "already_processed", deduplicated: true, eventId });
       }
     }
 
@@ -148,58 +135,37 @@ export default async function handler(req, res) {
 
       if (!querySnap.empty) {
         const orderDoc = querySnap.docs[0];
-        const orderData = orderDoc.data();
+        const atomicResult = await confirmOrderPaymentAndDeductStockAtomic({
+          orderId: orderDoc.id,
+          razorpayOrderId,
+          razorpayPaymentId,
+          webhookEventId: eventId || null,
+          source: "razorpay_webhook",
+          extraOrderUpdates: { webhookProcessedAt: new Date().toISOString() },
+        });
 
-        // If already paid, do nothing (idempotent)
-        if (orderData.paymentStatus === "PAID" && orderData.orderStatus === "CONFIRMED") {
-          console.log(`[Webhook] Order ${orderDoc.id} is already marked as PAID.`);
-          return res.status(200).json({ status: "already_paid" });
-        }
+        if (atomicResult && !atomicResult.notFound) {
+          // Unified awaited email dispatch (deduplicated & safely retryable on prior failure)
+          await dispatchOrderConfirmationEmailsUnified(atomicResult.orderData, "razorpay_webhook");
 
-        // Deduct stock if not already deducted
-        if (!orderData.stockDeducted && Array.isArray(orderData.items)) {
-          for (const item of orderData.items) {
-            if (item.id && !item.id.startsWith("bs-")) {
-              try {
-                const pRef = doc(db, "products", item.id);
-                const pSnap = await getDoc(pRef);
-                if (pSnap.exists()) {
-                  const currentStock = Number(pSnap.data().stock ?? 0);
-                  const deductQty = Math.max(1, Number(item.quantity) || 1);
-                  const newStock = Math.max(0, currentStock - deductQty);
-                  await updateDoc(pRef, {
-                    stock: newStock,
-                    stock_status: newStock <= 0 ? "Out of Stock" : "In Stock",
-                    updatedAt: serverTimestamp(),
-                  });
-                }
-              } catch (stkErr) {
-                console.error(`[Webhook Stock Deduction Error]:`, stkErr);
-              }
+          if (atomicResult.alreadyPaid) {
+            safeStructuredLog("razorpay-webhook", "order_already_paid", { orderId: orderDoc.id, eventId });
+            if (webhookDocRef) {
+              await setDoc(webhookDocRef, { status: "PROCESSED", processedAt: serverTimestamp() }, { merge: true }).catch(() => {});
             }
+            return res.status(200).json({ status: "already_paid", deduplicated: atomicResult.alreadyDeducted });
           }
+
+          safeStructuredLog("razorpay-webhook", "order_confirmed_atomic", {
+            orderId: orderDoc.id,
+            deductedItems: atomicResult.deductions?.length || 0,
+            alreadyDeducted: atomicResult.alreadyDeducted,
+          });
         }
+      }
 
-        // Update order status to PAID and CONFIRMED
-        const updates = {
-          paymentStatus: "PAID",
-          orderStatus: "CONFIRMED",
-          paymentMethod: "RAZORPAY",
-          razorpayPaymentId: razorpayPaymentId || orderData.razorpayPaymentId || "webhook_captured",
-          stockDeducted: true,
-          paidAt: new Date().toISOString(),
-          webhookProcessedAt: new Date().toISOString(),
-          updatedAt: serverTimestamp(),
-        };
-
-        await updateDoc(orderDoc.ref, updates);
-
-        // Async email dispatch
-        sendConfirmedOrderEmail({ id: orderDoc.id, ...orderData, ...updates }).catch((e) =>
-          console.error("[Webhook Email Error]:", e)
-        );
-
-        console.log(`[Webhook Confirmed] Order ${orderDoc.id} marked as PAID.`);
+      if (webhookDocRef) {
+        await setDoc(webhookDocRef, { status: "PROCESSED", processedAt: serverTimestamp() }, { merge: true }).catch(() => {});
       }
     }
 

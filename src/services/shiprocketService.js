@@ -5,7 +5,22 @@
  * No API credentials, passwords, or tokens are ever exposed to the client.
  */
 
+import { auth } from "../components/Firebase";
+
 export const DEFAULT_PICKUP_LOCATION = "work";
+
+async function getAdminHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  try {
+    if (auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (err) {
+    console.warn("[ShiprocketService] Token retrieval notice:", err?.message);
+  }
+  return headers;
+}
 
 /**
  * Fetch registered pickup locations from Shiprocket via backend
@@ -83,9 +98,10 @@ export const createShiprocketShipment = async ({
     throw new Error("Order ID is required to create a shipment.");
   }
 
+  const headers = await getAdminHeaders();
   const res = await fetch("/api/shiprocket?action=create-shipment", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       action: "create-shipment",
       orderId,
@@ -135,9 +151,10 @@ export const createShiprocketOrder = async (orderData) => {
 export const generateShippingLabel = async (shipmentId, orderId = null) => {
   if (!shipmentId) throw new Error("Shipment ID is required to generate shipping label.");
 
+  const headers = await getAdminHeaders();
   const res = await fetch("/api/shiprocket?action=generate-label", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ action: "generate-label", shipmentId, orderId }),
   });
 
@@ -155,9 +172,10 @@ export const generateShippingLabel = async (shipmentId, orderId = null) => {
 export const generateShippingManifest = async (shipmentId, orderId = null) => {
   if (!shipmentId) throw new Error("Shipment ID is required to generate manifest.");
 
+  const headers = await getAdminHeaders();
   const res = await fetch("/api/shiprocket?action=generate-manifest", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ action: "generate-manifest", shipmentId, orderId }),
   });
 
@@ -235,101 +253,44 @@ export const trackShiprocketOrder = async (trackingQuery = "") => {
       const timeline = hasRealActivities
         ? activities.map((a, idx) => ({
             title: a.status || a.activity,
-            location: a.location || "Transit Facility",
+            location: a.location || "Transit Hub",
             timestamp: a.timestamp,
             completed: true,
             current: idx === 0,
           }))
-        : [
-            {
-              title: "Order Placed & Verified",
-              location: "Velouraz Online Boutique",
-              timestamp: "Confirmed",
-              completed: true,
-              current: false,
-            },
-            {
-              title: "Packed & Handed Over to Courier",
-              location: "Indore Fulfillment Atelier",
-              timestamp: "Ready for Pickup",
-              completed: true,
-              current: true,
-            },
-            {
-              title: "In Transit with Carrier",
-              location: "Logistics Network",
-              timestamp: "Expected Soon",
-              completed: false,
-              current: false,
-            },
-            {
-              title: "Out for Delivery",
-              location: "Destination Center",
-              timestamp: trackingRes.etd || "3-5 Days",
-              completed: false,
-              current: false,
-            },
-          ];
+        : [];
 
       return {
         success: true,
+        hasRealTracking: hasRealActivities,
         trackingQuery,
         awbNumber: trackingRes.awb || queryStr,
         orderId: queryStr,
-        courierName: trackingRes.raw?.courier_name || "Shiprocket Express Logistics",
-        currentStatus: trackingRes.currentStatus || "Shipment In Transit",
-        estimatedDelivery: trackingRes.etd || "3-5 Business Days",
+        courierName: trackingRes.raw?.courier_name || "Shiprocket Express",
+        currentStatus: trackingRes.currentStatus || "Awaiting Courier Scan",
+        estimatedDelivery: trackingRes.etd || "",
+        lifecycle: trackingRes.lifecycle || null,
         origin: "Velouraz Indore Atelier",
         destination: "Customer Address",
         timeline,
-        trackUrl: trackingRes.trackUrl,
+        trackUrl: trackingRes.trackUrl || "",
       };
     }
   } catch (err) {
     console.warn("[Shiprocket Service] Live tracking query notice:", err?.message);
   }
 
-  // Graceful fallback if tracking was just created and not yet registered on courier network
+  // Honest fallback: never fabricate fake tracking scans, fake AWBs, or fake delivery dates
   return {
-    success: true,
+    success: false,
+    hasRealTracking: false,
     trackingQuery,
     awbNumber: queryStr,
     orderId: queryStr,
-    courierName: "Shiprocket Express Air",
-    currentStatus: "Packed & Manifest Generated",
-    estimatedDelivery: "3-5 Business Days",
-    origin: "Velouraz Indore Atelier",
-    destination: "Customer Address",
-    timeline: [
-      {
-        title: "Order Placed & Confirmed",
-        location: "Velouraz High Jewellery",
-        timestamp: "Verified",
-        completed: true,
-        current: false,
-      },
-      {
-        title: "Packed in Insured Security Box",
-        location: "Velouraz Atelier Hub, Indore",
-        timestamp: "Completed",
-        completed: true,
-        current: true,
-      },
-      {
-        title: "Handover to Express Logistics",
-        location: "Central Courier Center",
-        timestamp: "In Progress",
-        completed: false,
-        current: false,
-      },
-      {
-        title: "Doorstep Delivery",
-        location: "Destination City",
-        timestamp: "Estimated 3-5 Days",
-        completed: false,
-        current: false,
-      },
-    ],
-    trackUrl: `https://shiprocket.co/tracking/${queryStr}`,
+    courierName: "",
+    currentStatus: "Tracking unavailable — awaiting courier scan",
+    estimatedDelivery: "",
+    timeline: [],
+    trackUrl: "",
   };
 };

@@ -12,6 +12,7 @@ import 'swiper/css';
 import 'swiper/css/navigation';
 import { useAuth } from './useAuth';
 import { useStore } from '../hooks/useStore';
+import AccountDrawerSection from './account/AccountDrawerSection';
 import { db } from './Firebase';
 import { doc, getDoc, collection, getDocs, onSnapshot } from 'firebase/firestore';
 
@@ -178,7 +179,7 @@ const LuxuryHeader = () => {
   const [megaMenu, setMegaMenu] = useState(null);
   const [mobileExpanded, setMobileExpanded] = useState(null);
 
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { cartCount, wishlistCount } = useStore();
 
   const navLinks = [
@@ -203,7 +204,14 @@ const LuxuryHeader = () => {
 
   useEffect(() => {
     document.body.style.overflow = (mobileOpen || isSearchOpen) ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && mobileOpen) setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleEsc);
+    };
   }, [mobileOpen, isSearchOpen]);
 
   const headerBg = scrolled ? 'rgba(255, 255, 255, 0.96)' : 'transparent';
@@ -376,17 +384,44 @@ const LuxuryHeader = () => {
               className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm"
             />
             <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile Navigation Drawer"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: "spring", damping: 25, stiffness: 250 }}
-              className="fixed left-0 top-0 bottom-0 z-[100] w-[88vw] max-w-sm flex flex-col bg-[#0E0B09] shadow-2xl"
+              transition={{ type: "spring", damping: 26, stiffness: 260 }}
+              className="fixed left-0 top-0 bottom-0 z-[100] w-[86vw] max-w-sm flex flex-col bg-[#0E0B09] shadow-2xl"
             >
-              <div className="flex items-center justify-between px-6 py-5 border-b border-[#C8A97A]/20">
-                <img src="/img/logo.png" alt="Velouraz" className="h-12 object-contain drop-shadow-xs" />
-                <button onClick={() => setMobileOpen(false)} className="p-2 text-white/60 hover:text-white rounded-full"><X size={20} /></button>
+              <div className="flex items-center justify-between px-5 py-4 border-b border-[#C8A97A]/20">
+                <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-[#C8A97A]">
+                  {user ? "My Account & Menu" : "Velouraz Menu"}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setMobileOpen(false)}
+                  className="p-2 text-white/75 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
               </div>
-              <div className="flex-1 overflow-y-auto px-6 py-4">
+              <div className="flex-1 overflow-y-auto px-5 py-4">
+                {user && (
+                  <AccountDrawerSection
+                    user={user}
+                    wishlistCount={wishlistCount}
+                    isOpen={mobileOpen}
+                    onClose={() => setMobileOpen(false)}
+                    onLogout={async () => {
+                      await logout();
+                      navigate('/');
+                    }}
+                  />
+                )}
+                <p className="text-[11px] uppercase tracking-[0.2em] font-bold text-[#C8A97A]/70 px-1 mb-1">
+                  Explore Boutique
+                </p>
                 {navLinks.map((link) => (
                   <div key={link.name} className="border-b border-[#C8A97A]/10">
                     <div className="flex justify-between items-center py-4 cursor-pointer" onClick={() => { if (link.hasDropdown) setMobileExpanded(mobileExpanded === link.name ? null : link.name); else { setMobileOpen(false); navigate(link.href); } }}>

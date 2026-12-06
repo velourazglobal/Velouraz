@@ -6,6 +6,10 @@ import {
   Package, Calendar, Building, Sparkles, Send, ShieldCheck, Gift
 } from "lucide-react";
 import { statusBadgeClasses, ORDER_STATUSES } from "./AdminUtils";
+import { resolveOrderLifecycle } from "../../../utils/orderLifecycle";
+import OrderLifecycleDetailModal from "./OrderLifecycleDetailModal";
+import CreditNotesManager from "./CreditNotesManager";
+import ReturnsRefundsAnalytics from "./ReturnsRefundsAnalytics";
 import { motion, AnimatePresence } from "framer-motion";
 import { getThumbnailUrl, handleImageError } from "../../../config/cloudinary";
 import { db } from "../../../components/Firebase";
@@ -25,8 +29,9 @@ const normalizeOrderStatus = (raw) => {
   return match || raw || "Order Placed";
 };
 
-const OrdersTable = ({ orders = [] }) => {
+const OrdersTable = ({ orders = [], initialView = "all" }) => {
   // Search & Filter State
+  const [activeSubView, setActiveSubView] = useState(initialView);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
@@ -442,12 +447,74 @@ const OrdersTable = ({ orders = [] }) => {
     printWindow.document.close();
   };
 
+  const subTabCounts = useMemo(() => {
+    let pendingCancels = 0;
+    let totalCancels = 0;
+    let returnsCount = 0;
+    for (const o of orders) {
+      const lc = resolveOrderLifecycle(o);
+      if (o.cancellationRequest?.status === "Pending" || lc.orderStatus === "Cancellation Requested") {
+        pendingCancels += 1;
+      }
+      if (o.cancellationRequest || lc.orderStatus === "Cancelled" || lc.orderStatus === "Cancellation Requested") {
+        totalCancels += 1;
+      }
+      if (
+        (lc.returnStatus && lc.returnStatus !== "None") ||
+        Boolean(o.shipping?.rtoInitiatedAt) ||
+        lc.orderStatus === "Delivery Failed" ||
+        lc.orderStatus === "Return Initiated" ||
+        lc.orderStatus === "RTO In Transit" ||
+        lc.orderStatus === "Returned to Seller" ||
+        lc.orderStatus === "Return QC Pending" ||
+        lc.orderStatus === "Return Completed"
+      ) {
+        returnsCount += 1;
+      }
+    }
+    return { pendingCancels, totalCancels, returnsCount };
+  }, [orders]);
+
   // Filtered Orders calculation
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // 0. Always show only PAID/captured orders
+      // 0. Always show PAID/captured orders, COD confirmed orders, or orders with lifecycle activity
       const payStatus = (order.paymentStatus || "").toUpperCase();
-      if (payStatus !== "PAID" && payStatus !== "SUCCESS" && payStatus !== "CAPTURED") return false;
+      const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";
+      const hasLifecycleActivity = Boolean(order.cancellationRequest) || (order.returnStatus && order.returnStatus !== "None");
+      if (
+        payStatus !== "PAID" &&
+        payStatus !== "SUCCESS" &&
+        payStatus !== "CAPTURED" &&
+        payStatus !== "REFUNDED" &&
+        payStatus !== "PARTIALLY REFUNDED" &&
+        payStatus !== "VOIDED" &&
+        !(isCod && (order.orderStatus !== "Pending" || hasLifecycleActivity))
+      ) {
+        return false;
+      }
+
+      const lc = resolveOrderLifecycle(order);
+
+      // Sub-view filter
+      if (activeSubView === "cancellations") {
+        const isCancelOrder =
+          Boolean(order.cancellationRequest) ||
+          lc.orderStatus === "Cancellation Requested" ||
+          lc.orderStatus === "Cancelled";
+        if (!isCancelOrder) return false;
+      } else if (activeSubView === "returns") {
+        const isReturnOrder =
+          (lc.returnStatus && lc.returnStatus !== "None") ||
+          Boolean(order.shipping?.rtoInitiatedAt) ||
+          lc.orderStatus === "Delivery Failed" ||
+          lc.orderStatus === "Return Initiated" ||
+          lc.orderStatus === "RTO In Transit" ||
+          lc.orderStatus === "Returned to Seller" ||
+          lc.orderStatus === "Return QC Pending" ||
+          lc.orderStatus === "Return Completed";
+        if (!isReturnOrder) return false;
+      }
 
       // 1. Search filter
       const q = searchQuery.trim().toLowerCase();
@@ -486,10 +553,57 @@ const OrdersTable = ({ orders = [] }) => {
 
       return true;
     });
-  }, [orders, searchQuery, statusFilter, paymentFilter]);
+  }, [orders, searchQuery, statusFilter, paymentFilter, activeSubView]);
 
   return (
     <>
+      <div className="space-y-4">
+        {/* Orders Sub-Navigation Bar */}
+        <div className="bg-white rounded-2xl border border-slate-100 p-2 shadow-sm flex flex-wrap items-center gap-1.5">
+          {[
+            { id: "all", label: "All Orders", count: orders.length },
+            {
+              id: "cancellations",
+              label: "Cancellation Requests",
+              count: subTabCounts.pendingCancels > 0 ? `${subTabCounts.pendingCancels} pending` : subTabCounts.totalCancels,
+              alert: subTabCounts.pendingCancels > 0,
+            },
+            { id: "returns", label: "RTO & Returns", count: subTabCounts.returnsCount },
+            { id: "credit_notes", label: "Credit Notes" },
+            { id: "analytics", label: "Reports & Analytics" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveSubView(tab.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+                activeSubView === tab.id
+                  ? "bg-[#811331] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeSubView === tab.id
+                      ? "bg-white/20 text-white"
+                      : tab.alert
+                      ? "bg-red-100 text-red-700"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {activeSubView === "credit_notes" ? (
+          <CreditNotesManager orders={orders} onSelectOrder={(o) => setSelectedOrder(o)} />
+        ) : activeSubView === "analytics" ? (
+          <ReturnsRefundsAnalytics orders={orders} onSelectOrder={(o) => setSelectedOrder(o)} />
+        ) : (
       <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden h-full">
         {/* Top Header & Analytics Bar */}
         <div className="px-6 py-6 sm:px-8 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/40">
@@ -732,26 +846,55 @@ const OrdersTable = ({ orders = [] }) => {
                       </div>
                     </td>
 
-                    {/* 12. Order Status with direct dropdown */}
-                    <td className="px-4 py-4 min-w-[150px]">
-                      <div className="relative">
-                        <select
-                          value={normalizeOrderStatus(currentOrderStatus)}
-                          onChange={(e) => handleStatusChange(row, e.target.value)}
-                          className={`w-full py-1.5 pl-2.5 pr-6 rounded-lg text-xs font-bold uppercase tracking-wide border cursor-pointer appearance-none transition-all ${statusBadgeClasses(
-                            currentOrderStatus
-                          )}`}
-                        >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st} value={st} className="bg-white text-slate-800 font-normal">
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown
-                          size={12}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-current opacity-70 pointer-events-none"
-                        />
+                    {/* 12. Order Status with direct dropdown + lifecycle sub-badges */}
+                    <td className="px-4 py-4 min-w-[165px]">
+                      <div className="space-y-1.5">
+                        <div className="relative">
+                          <select
+                            value={normalizeOrderStatus(currentOrderStatus)}
+                            onChange={(e) => handleStatusChange(row, e.target.value)}
+                            className={`w-full py-1.5 pl-2.5 pr-6 rounded-lg text-xs font-bold uppercase tracking-wide border cursor-pointer appearance-none transition-all ${statusBadgeClasses(
+                              currentOrderStatus
+                            )}`}
+                          >
+                            {ORDER_STATUSES.map((st) => (
+                              <option key={st} value={st} className="bg-white text-slate-800 font-normal">
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={12}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-current opacity-70 pointer-events-none"
+                          />
+                        </div>
+                        {(() => {
+                          const lc = resolveOrderLifecycle(row);
+                          return (
+                            <div className="flex flex-wrap gap-1">
+                              {row.cancellationRequest?.status === "Pending" && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9px] font-bold uppercase">
+                                  Cancel Req
+                                </span>
+                              )}
+                              {lc.returnStatus && lc.returnStatus !== "None" && (
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${statusBadgeClasses(lc.returnStatus)}`}>
+                                  {lc.returnStatus}
+                                </span>
+                              )}
+                              {lc.refundStatus && lc.refundStatus !== "No Refund" && (
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${statusBadgeClasses(lc.refundStatus)}`}>
+                                  Refund: {lc.refundStatus}
+                                </span>
+                              )}
+                              {lc.creditNoteStatus && lc.creditNoteStatus !== "Not Generated" && (
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${statusBadgeClasses(lc.creditNoteStatus)}`}>
+                                  CN: {lc.creditNoteStatus}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </td>
 
@@ -913,6 +1056,41 @@ const OrdersTable = ({ orders = [] }) => {
                   )}
                 </div>
 
+                {/* Lifecycle sub-badges (Cancellation / Return / Refund / Credit Note) */}
+                {(() => {
+                  const lc = resolveOrderLifecycle(row);
+                  const hasAny =
+                    row.cancellationRequest?.status === "Pending" ||
+                    (lc.returnStatus && lc.returnStatus !== "None") ||
+                    (lc.refundStatus && lc.refundStatus !== "No Refund") ||
+                    (lc.creditNoteStatus && lc.creditNoteStatus !== "Not Generated");
+                  if (!hasAny) return null;
+                  return (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {row.cancellationRequest?.status === "Pending" && (
+                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold uppercase">
+                          Cancel Requested
+                        </span>
+                      )}
+                      {lc.returnStatus && lc.returnStatus !== "None" && (
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusBadgeClasses(lc.returnStatus)}`}>
+                          {lc.returnStatus}
+                        </span>
+                      )}
+                      {lc.refundStatus && lc.refundStatus !== "No Refund" && (
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusBadgeClasses(lc.refundStatus)}`}>
+                          Refund: {lc.refundStatus}
+                        </span>
+                      )}
+                      {lc.creditNoteStatus && lc.creditNoteStatus !== "Not Generated" && (
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusBadgeClasses(lc.creditNoteStatus)}`}>
+                          CN: {lc.creditNoteStatus}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Actions */}
                 <div className="flex items-center justify-between pt-2">
                   <div className="relative">
@@ -946,6 +1124,8 @@ const OrdersTable = ({ orders = [] }) => {
           })}
         </div>
       </section>
+        )}
+      </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
           2. PACKED POPUP — SHIPROCKET SHIPMENT MODAL
@@ -1309,527 +1489,16 @@ const OrdersTable = ({ orders = [] }) => {
       </AnimatePresence>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          3. ORDER DETAILS & SHIPPING MANAGEMENT MODAL
+          3. COMPLETE ORDER LIFECYCLE, CANCELLATION, RTO, QC, REFUND & CREDIT NOTE MODAL
           ═══════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {selectedOrder && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
-            <motion.div
-              initial={{ y: 20, scale: 0.95 }}
-              animate={{ y: 0, scale: 1 }}
-              exit={{ y: 20, scale: 0.95 }}
-              className="bg-white rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 my-auto"
-            >
-              {/* Modal Header */}
-              <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-                <div className="flex items-center gap-3">
-                  <h3 className="text-lg sm:text-xl font-bold text-slate-900">Order Information</h3>
-                  <span className="text-xs font-mono font-bold bg-white border border-slate-200 px-3 py-1 rounded-md text-slate-700 shadow-xs">
-                    #{selectedOrder.orderNumber || selectedOrder.id}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handlePrintInvoice(selectedOrder)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl hover:bg-slate-700 transition-colors shadow-xs"
-                  >
-                    <Printer size={14} /> Print Invoice
-                  </button>
-                  <button
-                    onClick={() => setSelectedOrder(null)}
-                    className="p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Scrollable Content */}
-              <div className="overflow-y-auto p-6 md:p-8 space-y-8 flex-1 text-xs sm:text-sm">
-                {/* 4 Cards Grid: Customer, Address, Order Status, Payment Details */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Customer Information */}
-                  <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/60">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <User size={13} className="text-[#811331]" /> Customer Information
-                    </h4>
-                    <p className="font-bold text-slate-800 text-base">
-                      {selectedOrder.customerName || selectedOrder.customer || selectedOrder.shippingAddress?.name || "Customer"}
-                    </p>
-                    <p className="text-slate-600 flex items-center gap-2">
-                      <Mail size={14} className="text-slate-400" />
-                      {selectedOrder.email || selectedOrder.shippingAddress?.email || "No email"}
-                    </p>
-                    <p className="text-slate-600 flex items-center gap-2 font-mono">
-                      <Phone size={14} className="text-slate-400" />
-                      {selectedOrder.phone || selectedOrder.shippingAddress?.phone || "No phone"}
-                    </p>
-                  </div>
-
-                  {/* Delivery Destination */}
-                  <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/60">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <MapPin size={13} className="text-[#811331]" /> Delivery Address
-                    </h4>
-                    <p className="text-slate-700 leading-relaxed">
-                      {selectedOrder.shippingAddress?.fullAddress ||
-                        `${selectedOrder.shippingAddress?.flat ? selectedOrder.shippingAddress.flat + ", " : ""}${
-                          selectedOrder.shippingAddress?.address || ""
-                        }`}
-                    </p>
-                    <p className="text-slate-600 font-medium">
-                      {selectedOrder.shippingAddress?.city}, {selectedOrder.shippingAddress?.state} -{" "}
-                      <span className="font-mono font-bold text-slate-800">{selectedOrder.shippingAddress?.pincode}</span>
-                    </p>
-                    <p className="text-slate-500 text-xs">{selectedOrder.shippingAddress?.country || "India"}</p>
-                  </div>
-
-                  {/* Order Status & Direct Transition */}
-                  <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/60">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <Box size={13} className="text-[#811331]" /> Ecommerce Status Management
-                    </h4>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500 text-xs">Current Stage:</span>
-                        <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${statusBadgeClasses(
-                            selectedOrder.orderStatus || selectedOrder.status
-                          )}`}
-                        >
-                          {selectedOrder.orderStatus || selectedOrder.status || "Order Placed"}
-                        </span>
-                      </div>
-                      {selectedOrder.replacementStatus && (
-                        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-center justify-between">
-                          <span className="font-bold">Replacement: {selectedOrder.replacementStatus}</span>
-                          {selectedOrder.replacementRequestId && (
-                            <span className="font-mono text-[11px] text-[#8B6B38]">#{selectedOrder.replacementRequestId}</span>
-                          )}
-                        </div>
-                      )}
-                      <div className="pt-2">
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Update Order Status:
-                        </label>
-                        <select
-                          value={normalizeOrderStatus(selectedOrder.orderStatus || selectedOrder.status)}
-                          onChange={(e) => handleStatusChange(selectedOrder, e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold uppercase text-xs text-slate-800 outline-none focus:border-[#811331] cursor-pointer"
-                        >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st} value={st}>{st}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Razorpay Payment Information */}
-                  <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/60">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <CreditCard size={13} className="text-[#811331]" /> Razorpay Payment Details
-                    </h4>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Method:</span>
-                        <span className="font-bold text-slate-800 uppercase">
-                          {selectedOrder.paymentMethod || "Razorpay"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Payment Status:</span>
-                        <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 uppercase">
-                          {selectedOrder.paymentStatus || "PAID"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Razorpay Payment ID:</span>
-                        <div className="flex items-center gap-1 font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          <span>{selectedOrder.razorpayPaymentId || selectedOrder.paymentDetails?.razorpayPaymentId || "N/A"}</span>
-                          {selectedOrder.razorpayPaymentId && (
-                            <button
-                              onClick={() => handleCopy(selectedOrder.razorpayPaymentId, "Payment ID Copied!")}
-                              title="Copy Razorpay Payment ID"
-                              className="text-slate-400 hover:text-slate-800"
-                            >
-                              <Copy size={11} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Total Paid Amount:</span>
-                        <span className="font-bold text-slate-900 text-sm">
-                          ₹{Number(selectedOrder.totalAmount || selectedOrder.total || 0).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Personalized Gift Message Card (shown when customer added a gift note) */}
-                {(selectedOrder.giftMessage || selectedOrder.giftNote) && (
-                  <div className="bg-amber-50/70 p-5 rounded-2xl border border-amber-200/80 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                        <Gift size={14} className="text-[#811331]" /> Personalized Gift Message
-                      </h4>
-                      <button
-                        onClick={() =>
-                          handleCopy(
-                            selectedOrder.giftMessage || selectedOrder.giftNote,
-                            "Gift Message Copied!"
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
-                      >
-                        <Copy size={11} /> Copy Note
-                      </button>
-                    </div>
-                    <p className="text-sm text-slate-800 font-serif italic bg-white/80 p-3.5 rounded-xl border border-amber-200/60 whitespace-pre-wrap">
-                      "{selectedOrder.giftMessage || selectedOrder.giftNote}"
-                    </p>
-                  </div>
-                )}
-
-                {/* ═════════════════════════════════════════════════════════════
-                    DEDICATED SHIPPING INFORMATION SECTION (SHIPROCKET)
-                    ═════════════════════════════════════════════════════════════ */}
-                <div className="bg-gradient-to-br from-purple-50/70 via-white to-slate-50 p-6 rounded-3xl border border-purple-200/80 shadow-xs space-y-5">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-purple-100 pb-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold">
-                        <Truck size={16} />
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-slate-900 text-base">Shiprocket Shipping Information</h4>
-                        <p className="text-xs text-slate-500">Live logistics, AWB tracking, and carrier manifest</p>
-                      </div>
-                    </div>
-
-                    {selectedOrder.shipping?.awbCode ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          onClick={() => handleSyncTracking(selectedOrder)}
-                          disabled={trackingSyncLoading}
-                          className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-50 flex items-center gap-1.5 shadow-xs cursor-pointer"
-                        >
-                          <RefreshCw size={12} className={trackingSyncLoading ? "animate-spin text-purple-700" : ""} />
-                          <span>Refresh Tracking</span>
-                        </button>
-                        <a
-                          href={selectedOrder.shipping.trackingUrl || `https://shiprocket.co/tracking/${selectedOrder.shipping.awbCode}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3.5 py-1.5 bg-purple-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-purple-800 flex items-center gap-1.5 shadow-xs"
-                        >
-                          <ExternalLink size={12} /> Track Live
-                        </a>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => handleOpenPackedModal(selectedOrder)}
-                        className="px-4 py-2 bg-purple-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-purple-800 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-                      >
-                        <Package size={14} /> Create Shipment in Shiprocket
-                      </button>
-                    )}
-                  </div>
-
-                  {trackingSyncMessage && (
-                    <div className="p-3 bg-purple-100/80 border border-purple-200 rounded-xl text-xs text-purple-900 font-semibold flex items-center gap-2">
-                      <CheckCircle2 size={15} className="text-purple-700 shrink-0" />
-                      <span>{trackingSyncMessage}</span>
-                    </div>
-                  )}
-
-                  {selectedOrder.shipping?.awbCode ? (
-                    <div className="space-y-4">
-                      {/* Shipping Info Grid */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Shiprocket Order ID
-                          </span>
-                          <span className="font-mono font-bold text-slate-800">
-                            {selectedOrder.shipping.shiprocketOrderId || "N/A"}
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Shipment ID
-                          </span>
-                          <span className="font-mono font-bold text-slate-800">
-                            {selectedOrder.shipping.shipmentId || "N/A"}
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            AWB Tracking Number
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono font-bold text-emerald-700">
-                              {selectedOrder.shipping.awbCode}
-                            </span>
-                            <button
-                              onClick={() => handleCopy(selectedOrder.shipping.awbCode, "AWB Copied!")}
-                              title="Copy AWB Number"
-                              className="text-slate-400 hover:text-slate-800"
-                            >
-                              <Copy size={11} />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Courier Partner
-                          </span>
-                          <span className="font-bold text-slate-800">
-                            {selectedOrder.shipping.courierName || "Shiprocket Air"}
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Shipping Status
-                          </span>
-                          <span className="font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
-                            {selectedOrder.shipping.status || "AWB Assigned"}
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Pickup Status
-                          </span>
-                          <span className="font-semibold text-slate-700">
-                            {selectedOrder.shipping.pickupStatus || "Scheduled"}
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Package Weight
-                          </span>
-                          <span className="font-mono font-semibold text-slate-700">
-                            {selectedOrder.shipping.packageWeight || "0.35"} kg
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Expected Delivery
-                          </span>
-                          <span className="font-semibold text-emerald-800">
-                            {selectedOrder.shipping.estimatedDeliveryDate || "3-5 Business Days"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Documents / Action Buttons */}
-                      <div className="flex flex-wrap items-center gap-3 pt-2">
-                        {selectedOrder.shipping.labelUrl ? (
-                          <a
-                            href={selectedOrder.shipping.labelUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-800 flex items-center gap-1.5 shadow-xs"
-                          >
-                            <FileText size={13} /> Download Shipping Label
-                          </a>
-                        ) : (
-                          <button
-                            onClick={async () => {
-                              try {
-                                const url = await generateShippingLabel(
-                                  selectedOrder.shipping.shipmentId,
-                                  selectedOrder.id
-                                );
-                                window.open(url, "_blank");
-                              } catch (e) {
-                                alert(e.message);
-                              }
-                            }}
-                            className="px-4 py-2 bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <FileText size={13} /> Generate Shipping Label
-                          </button>
-                        )}
-
-                        <button
-                          onClick={async () => {
-                            try {
-                              const url = await generateShippingManifest(
-                                selectedOrder.shipping.shipmentId,
-                                selectedOrder.id
-                              );
-                              window.open(url, "_blank");
-                            } catch (e) {
-                              alert(e.message);
-                            }
-                          }}
-                          className="px-4 py-2 bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <FileText size={13} /> Download Manifest
-                        </button>
-                      </div>
-
-                      {/* Live Tracking Timeline */}
-                      {Array.isArray(selectedOrder.trackingHistory) && selectedOrder.trackingHistory.length > 0 && (
-                        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
-                          <h5 className="font-bold text-xs uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                            <Clock size={12} className="text-purple-700" /> Tracking Milestones
-                          </h5>
-                          <div className="space-y-2.5 max-h-40 overflow-y-auto pr-1">
-                            {selectedOrder.trackingHistory.map((item, idx) => (
-                              <div key={idx} className="flex items-start gap-2.5 text-xs border-b border-slate-100 pb-2">
-                                <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0 mt-1.5" />
-                                <div className="flex-1">
-                                  <p className="font-bold text-slate-800">{item.status || item.activity}</p>
-                                  <p className="text-slate-500 text-[11px]">
-                                    {item.location && `${item.location} • `}
-                                    {item.timestamp ? new Date(item.timestamp).toLocaleString("en-IN") : ""}
-                                  </p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="py-6 text-center space-y-3 bg-white rounded-2xl border border-dashed border-purple-200 p-6">
-                      <Package size={32} className="text-purple-400 mx-auto" />
-                      <div className="space-y-1">
-                        <p className="font-bold text-slate-800 text-sm">No Shiprocket Shipment Created Yet</p>
-                        <p className="text-slate-500 text-xs max-w-md mx-auto">
-                          Click below to review delivery details, select package dimensions and courier partner, and generate an official AWB.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleOpenPackedModal(selectedOrder)}
-                        className="px-6 py-2.5 bg-purple-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-purple-800 transition-all cursor-pointer shadow-sm"
-                      >
-                        Create Shipment Now
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Ordered Items Table */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <ShoppingBag size={13} className="text-[#811331]" /> Ordered Pieces
-                  </h4>
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold text-[11px]">
-                        <tr>
-                          <th className="px-5 py-3.5">Item Description</th>
-                          <th className="px-4 py-3.5 text-center">Qty</th>
-                          <th className="px-5 py-3.5 text-right">Unit Price</th>
-                          <th className="px-5 py-3.5 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(selectedOrder.items || selectedOrder.cartItems || []).map((item, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/50">
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-3">
-                                {item.image || item.primaryImage ? (
-                                  <img
-                                    src={getThumbnailUrl(item.image || item.primaryImage, 80)}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                    onError={(e) => handleImageError(e, item.image || item.primaryImage)}
-                                    className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                                    <Box size={16} className="text-slate-400" />
-                                  </div>
-                                )}
-                                <div>
-                                  <p className="font-bold text-slate-800">{item.name}</p>
-                                  {(item.size || item.metal) && (
-                                    <p className="text-[11px] text-slate-500">
-                                      {item.size ? `Size: ${item.size} ` : ""}
-                                      {item.metal ? `Metal: ${item.metal}` : ""}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3.5 text-center font-bold text-slate-700">
-                              {item.quantity || 1}
-                            </td>
-                            <td className="px-5 py-3.5 text-right font-mono text-slate-700">
-                              ₹{Number(item.price || 0).toLocaleString()}
-                            </td>
-                            <td className="px-5 py-3.5 text-right font-mono font-bold text-slate-900">
-                              ₹{(Number(item.price || 0) * Number(item.quantity || 1)).toLocaleString()}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Totals Summary */}
-                {(() => {
-                  const explicitShipping = selectedOrder.shippingFee !== undefined && selectedOrder.shippingFee !== null ? Number(selectedOrder.shippingFee) : null;
-                  const itemsSub = (selectedOrder.items || selectedOrder.cartItems || []).reduce((acc, i) => acc + (Number(i.price || 0) * Number(i.quantity || 1)), 0);
-                  const sub = Number(selectedOrder.subtotal || itemsSub || selectedOrder.totalAmount || 0);
-                  const disc = Number(selectedOrder.discountAmount || 0);
-                  const tot = Number(selectedOrder.totalAmount || selectedOrder.total || 0);
-                  const ship = explicitShipping !== null ? explicitShipping : Math.max(0, tot - Math.max(0, sub - disc));
-
-                  return (
-                    <div className="flex justify-end pt-2">
-                      <div className="w-full sm:w-80 space-y-2.5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 text-xs">
-                        <div className="flex justify-between items-center text-slate-600">
-                          <span>Subtotal:</span>
-                          <span className="font-bold text-slate-800 font-mono">
-                            ₹{sub.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                        <div className="flex justify-between items-center text-slate-600">
-                          <span>Insured Express Delivery:</span>
-                          {ship > 0 ? (
-                            <span className="font-bold text-slate-800 font-mono">
-                              ₹{ship.toLocaleString("en-IN")}
-                            </span>
-                          ) : (
-                            <span className="font-bold text-emerald-700 uppercase text-[11px]">FREE</span>
-                          )}
-                        </div>
-                        {disc > 0 && (
-                          <div className="flex justify-between items-center text-emerald-700">
-                            <span>Discount Applied:</span>
-                            <span className="font-bold font-mono">
-                              -₹{disc.toLocaleString("en-IN")}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex justify-between items-center text-base font-bold text-slate-900 border-t border-slate-200 pt-2.5">
-                          <span>Total Paid:</span>
-                          <span className="font-sans text-lg text-[#811331]">
-                            ₹{tot.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </motion.div>
-          </div>
+          <OrderLifecycleDetailModal
+            order={selectedOrder}
+            onClose={() => setSelectedOrder(null)}
+            onManualStatusChange={handleStatusChange}
+            onOpenPackedModal={handleOpenPackedModal}
+          />
         )}
       </AnimatePresence>
     </>

@@ -31,7 +31,7 @@ const Breadcrumb = ({ title, subtitle, bgImage, links }) => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.6, ease: [0.19, 1, 0.22, 1] }}
-            className="flex items-center justify-center gap-2 text-[14px] sm:text-xs tracking-[0.3em] font-bold uppercase mb-4"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap overflow-x-auto no-scrollbar max-w-full px-2 text-[12px] sm:text-xs tracking-[0.18em] sm:tracking-[0.28em] font-bold uppercase mb-4"
           >
             {links.map((link, index) => (
               <React.Fragment key={index}>

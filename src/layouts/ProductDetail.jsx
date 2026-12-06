@@ -733,9 +733,9 @@ const ProductDetail = () => {
                                 ⏱️ Estimated Delivery: <span className="text-[#811331] font-bold">{pincodeStatus.days}</span>
                               </p>
                             )}
-                            <p className="text-[11px] text-slate-500">
+                            {/* <p className="text-[11px] text-slate-500">
                               Dispatched from Indore atelier via <strong className="text-slate-700">{pincodeStatus.courierName}</strong> in tamper-proof, insured casing.
-                            </p>
+                            </p> */}
                           </div>
                         </div>
                       ) : (

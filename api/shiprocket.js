@@ -1,15 +1,164 @@
+import crypto from "crypto";
 import {
   db,
   doc,
   getDoc,
+  setDoc,
   updateDoc,
   collection,
   query,
   where,
   getDocs,
+  runTransaction,
   serverTimestamp,
+  verifyAdminRequest,
+  maskEmail,
 } from "../server-utils/firebaseServer.js";
 import { sendMailWithFallback } from "../server-utils/mailer.js";
+import {
+  addOrderTrackingEvent,
+  logActivity,
+  sendDeduplicatedLifecycleEmail,
+  escapeHtml,
+} from "../server-utils/lifecycleHelpers.js";
+
+/**
+ * Maps real Shiprocket status & payload into separate independent lifecycle statuses.
+ * Never fabricates AWBs, return shipment IDs, URLs, or dates.
+ */
+function parseShiprocketRtoAndLifecycle(currentStatus = "", rawPayload = {}, existingOrder = {}) {
+  const statusStr = String(currentStatus || "").trim();
+  const s = statusStr.toLowerCase();
+  const existingShipping = existingOrder.shipping || {};
+
+  let orderStatus = existingOrder.orderStatus || "Confirmed";
+  let shipmentStatus = existingOrder.shipmentStatus || existingShipping.status || "Manifested";
+  let returnStatus = existingOrder.returnStatus || "None";
+
+  const isRtoDelivered =
+    s.includes("rto delivered") ||
+    s.includes("rto_delivered") ||
+    s.includes("returned to seller") ||
+    s.includes("delivered to origin") ||
+    s.includes("rto acknowledged");
+
+  const isRtoActive =
+    !isRtoDelivered &&
+    (s.includes("rto") || s.includes("return to origin") || s.includes("return initiated") || s.includes("return in transit"));
+
+  const isNdrOrFailed =
+    !isRtoDelivered &&
+    !isRtoActive &&
+    (s.includes("ndr") ||
+      s.includes("undelivered") ||
+      s.includes("delivery failed") ||
+      s.includes("failed delivery") ||
+      s.includes("customer not available") ||
+      s.includes("address") ||
+      s.includes("refused"));
+
+  if (isRtoDelivered) {
+    orderStatus = "Return QC Pending";
+    shipmentStatus = "RTO Delivered";
+    returnStatus = "Returned to Seller";
+  } else if (isRtoActive) {
+    orderStatus = "RTO In Transit";
+    shipmentStatus = s.includes("initiated") ? "RTO Initiated" : "RTO In Transit";
+    returnStatus = "RTO In Transit";
+  } else if (isNdrOrFailed) {
+    orderStatus = "Delivery Failed";
+    shipmentStatus = "NDR / Delivery Failed";
+  } else if (s.includes("delivered")) {
+    orderStatus = "Delivered";
+    shipmentStatus = "Delivered";
+  } else if (s.includes("out for delivery")) {
+    orderStatus = "Out for Delivery";
+    shipmentStatus = "Out for Delivery";
+  } else if (s.includes("in transit") || s.includes("reached")) {
+    orderStatus = "In Transit";
+    shipmentStatus = "In Transit";
+  } else if (s.includes("picked up") || s.includes("shipped") || s.includes("dispatched")) {
+    orderStatus = "Shipped";
+    shipmentStatus = "Picked Up";
+  } else if (s.includes("cancelled") || s.includes("canceled")) {
+    orderStatus = "Cancelled";
+    shipmentStatus = "Cancelled";
+  }
+
+  // Extract genuine return/RTO fields if Shiprocket API provided them (never fabricate)
+  const trackRow = Array.isArray(rawPayload?.shipment_track) ? rawPayload.shipment_track[0] : {};
+  const srShipmentRow = Array.isArray(rawPayload?.data?.shipments) ? rawPayload.data.shipments[0] : {};
+  const returnAwb =
+    rawPayload?.return_awb ||
+    rawPayload?.return_awb_code ||
+    rawPayload?.rto_awb ||
+    trackRow?.return_awb_code ||
+    trackRow?.rto_awb ||
+    srShipmentRow?.rto_awb ||
+    existingShipping.returnAwb ||
+    null;
+  const returnShipmentId =
+    rawPayload?.return_shipment_id ||
+    rawPayload?.rto_shipment_id ||
+    trackRow?.rto_shipment_id ||
+    existingShipping.returnShipmentId ||
+    null;
+  const returnCourierName =
+    rawPayload?.return_courier_name ||
+    rawPayload?.rto_courier_name ||
+    (returnAwb ? (rawPayload?.courier_name || existingShipping.courierName || null) : existingShipping.returnCourierName || null);
+  const returnTrackingUrl =
+    rawPayload?.rto_track_url ||
+    (returnAwb && returnAwb !== existingShipping.awbCode
+      ? `https://shiprocket.co/tracking/${returnAwb}`
+      : existingShipping.returnTrackingUrl || null);
+  const ndrReason =
+    rawPayload?.ndr_reason ||
+    rawPayload?.reason ||
+    trackRow?.ndr_reason ||
+    existingShipping.ndrReason ||
+    (isNdrOrFailed ? statusStr : null);
+  const estimatedReturnDate =
+    rawPayload?.rto_etd ||
+    trackRow?.rto_edd ||
+    existingShipping.estimatedReturnDate ||
+    null;
+
+  const nowIso = new Date().toISOString();
+  const rtoInitiatedAt =
+    (isRtoActive || isRtoDelivered) && !existingShipping.rtoInitiatedAt
+      ? nowIso
+      : existingShipping.rtoInitiatedAt || null;
+  const actualReturnDeliveryDate =
+    isRtoDelivered && !existingShipping.actualReturnDeliveryDate
+      ? (rawPayload?.rto_delivered_date || trackRow?.rto_delivered_date || trackRow?.delivered_date || nowIso)
+      : existingShipping.actualReturnDeliveryDate || null;
+
+  return {
+    orderStatus,
+    shipmentStatus,
+    returnStatus,
+    isRtoDelivered,
+    isRtoActive,
+    isNdrOrFailed,
+    shippingPatch: {
+      ...existingShipping,
+      status: statusStr || existingShipping.status || "",
+      currentStatus: statusStr || existingShipping.currentStatus || "",
+      ...(ndrReason ? { ndrReason } : {}),
+      ...(rtoInitiatedAt ? { rtoInitiatedAt } : {}),
+      ...(returnAwb ? { returnAwb } : {}),
+      ...(returnShipmentId ? { returnShipmentId } : {}),
+      ...(returnCourierName ? { returnCourierName } : {}),
+      ...(returnTrackingUrl ? { returnTrackingUrl } : {}),
+      ...(isRtoActive || isRtoDelivered ? { rtoStatus: statusStr || returnStatus } : {}),
+      ...(estimatedReturnDate ? { estimatedReturnDate } : {}),
+      ...(actualReturnDeliveryDate ? { actualReturnDeliveryDate } : {}),
+      lastTrackingUpdate: nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
 
 // ─── Token In-Memory Cache ───────────────────────────────────────────────────
 let cachedToken = null;
@@ -39,6 +188,7 @@ async function getShiprocketToken(forceRefresh = false) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
+    signal: AbortSignal.timeout(6000),
   });
 
   const data = await res.json();
@@ -68,14 +218,22 @@ async function callShiprocketApi(endpoint, options = {}) {
     ...(options.headers || {}),
   };
 
-  let res = await fetch(url, { ...options, headers });
+  let res = await fetch(url, {
+    ...options,
+    headers,
+    signal: options.signal || AbortSignal.timeout(6000),
+  });
 
   // If token expired on server, re-authenticate once and retry
   if (res.status === 401) {
     console.warn("[Shiprocket API] Token expired (401). Refreshing token and retrying...");
     token = await getShiprocketToken(true);
     headers.Authorization = `Bearer ${token}`;
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal || AbortSignal.timeout(6000),
+    });
   }
 
   const data = await res.json().catch(() => ({}));
@@ -186,7 +344,7 @@ async function sendShipmentNotificationEmail(order, shipping) {
         </html>
       `,
     });
-    console.log(`[Shiprocket] Shipping email sent to ${customerEmail} for Order #${orderId}`);
+    console.log(`[Shiprocket] Shipping email sent to ${maskEmail(customerEmail)} for Order #${orderId}`);
   } catch (err) {
     console.warn("[Shiprocket Email Notice]:", err?.message || err);
   }
@@ -215,7 +373,8 @@ export default async function handler(req, res) {
     }
   }
 
-  const action = req.query?.action || body?.action;
+  const isWebhookRoute = String(req.url || "").includes("shiprocket-webhook");
+  const action = req.query?.action || body?.action || (isWebhookRoute ? "webhook" : "");
 
   try {
     // ─────────────────────────────────────────────────────────────────────────
@@ -423,6 +582,10 @@ export default async function handler(req, res) {
     // ACTION: create-shipment (Create adhoc order, assign AWB, generate label)
     // ─────────────────────────────────────────────────────────────────────────
     if (action === "create-shipment" && req.method === "POST") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
       const {
         orderId,
         customerDetails = {},
@@ -728,11 +891,11 @@ export default async function handler(req, res) {
 
       console.log(`[Shiprocket] Order #${orderId} successfully packed & assigned AWB ${awbCode}`);
 
-      // 11. Send notification email asynchronously
-      sendShipmentNotificationEmail(
+      // 11. Send notification email reliably before returning response
+      await sendShipmentNotificationEmail(
         { id: orderId, ...orderData, customerName: cName, email: cEmail },
         shippingRecord
-      ).catch((err) => console.warn("[Shipment Email Async Notice]:", err));
+      );
 
       return res.status(200).json({
         success: true,
@@ -746,6 +909,10 @@ export default async function handler(req, res) {
     // ACTION: generate-label
     // ─────────────────────────────────────────────────────────────────────────
     if (action === "generate-label") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
       const shipmentId = req.query?.shipmentId || body?.shipmentId;
       const orderId = req.query?.orderId || body?.orderId;
 
@@ -787,6 +954,10 @@ export default async function handler(req, res) {
     // ACTION: generate-manifest
     // ─────────────────────────────────────────────────────────────────────────
     if (action === "generate-manifest") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
       const shipmentId = req.query?.shipmentId || body?.shipmentId;
       const orderId = req.query?.orderId || body?.orderId;
 
@@ -885,25 +1056,14 @@ export default async function handler(req, res) {
         timestamp: act.date || new Date().toISOString(),
       }));
 
-      // Synchronize with Firestore if order document was found
+      // Synchronize with Firestore if order document was found (supports full forward + RTO + NDR lifecycle)
+      let parsedSync = null;
       if (targetOrderDoc && action === "sync-tracking" && trackingData) {
         try {
           const orderData = targetOrderDoc.data();
           const existingHistory = Array.isArray(orderData.trackingHistory) ? orderData.trackingHistory : [];
 
-          // Map Shiprocket courier status to Ecommerce Order Status
-          let updatedOrderStatus = orderData.orderStatus;
-          const statusLower = currentStatus.toLowerCase();
-
-          if (statusLower.includes("delivered")) {
-            updatedOrderStatus = "Delivered";
-          } else if (statusLower.includes("out for delivery")) {
-            updatedOrderStatus = "Out for Delivery";
-          } else if (statusLower.includes("in transit") || statusLower.includes("reached")) {
-            updatedOrderStatus = "In Transit";
-          } else if (statusLower.includes("picked up") || statusLower.includes("shipped")) {
-            updatedOrderStatus = "Shipped";
-          }
+          parsedSync = parseShiprocketRtoAndLifecycle(currentStatus, trackingData, orderData);
 
           const combinedHistory = [...existingHistory];
           formattedActivities.forEach((act) => {
@@ -911,12 +1071,61 @@ export default async function handler(req, res) {
             if (!exists) combinedHistory.push(act);
           });
 
-          await updateDoc(targetOrderDoc.ref, {
-            orderStatus: updatedOrderStatus,
-            "shipping.status": currentStatus,
-            "shipping.trackingUrl": trackingData.track_url || orderData.shipping?.trackingUrl || "",
+          const updates = {
+            orderStatus: parsedSync.orderStatus,
+            status: parsedSync.orderStatus,
+            shipmentStatus: parsedSync.shipmentStatus,
+            returnStatus: parsedSync.returnStatus,
+            shipping: {
+              ...parsedSync.shippingPatch,
+              trackingUrl: trackingData.track_url || orderData.shipping?.trackingUrl || "",
+            },
             trackingHistory: combinedHistory,
             updatedAt: serverTimestamp(),
+          };
+
+          if (parsedSync.isRtoDelivered) {
+            updates.physicalReturnReceived = true;
+            updates.physicalReturnReceivedAt = parsedSync.shippingPatch.actualReturnDeliveryDate;
+            if (!orderData.inventoryRestored) {
+              updates.inventoryRestorationStatus = "QC Pending";
+            }
+          } else if (parsedSync.isRtoActive && !orderData.inventoryRestored) {
+            updates.inventoryRestorationStatus = "Pending Physical Return";
+          }
+
+          await updateDoc(targetOrderDoc.ref, updates);
+
+          if (parsedSync.isRtoActive || parsedSync.isRtoDelivered) {
+            const returnId = `RTO-${targetOrderDoc.id.slice(-6).toUpperCase()}`;
+            await setDoc(
+              doc(db, "orders", targetOrderDoc.id, "returns", returnId),
+              {
+                returnId,
+                type: "RTO",
+                returnReason: parsedSync.shippingPatch.ndrReason || "Courier RTO",
+                originalShipmentId: orderData.shipping?.shipmentId || null,
+                originalShiprocketOrderId: orderData.shipping?.shiprocketOrderId || null,
+                originalAwb: targetAwb || null,
+                returnShipmentId: parsedSync.shippingPatch.returnShipmentId || null,
+                returnAWB: parsedSync.shippingPatch.returnAwb || null,
+                returnCourierName: parsedSync.shippingPatch.returnCourierName || null,
+                returnTrackingUrl: parsedSync.shippingPatch.returnTrackingUrl || null,
+                returnStatus: parsedSync.returnStatus,
+                rtoInitiatedAt: parsedSync.shippingPatch.rtoInitiatedAt || null,
+                receivedAt: parsedSync.isRtoDelivered ? parsedSync.shippingPatch.actualReturnDeliveryDate : null,
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
+
+          await addOrderTrackingEvent(targetOrderDoc.id, {
+            eventType: parsedSync.isRtoDelivered ? "RTO_DELIVERED" : parsedSync.isRtoActive ? "RTO_TRACKING" : "TRACKING_SYNC",
+            eventStatus: currentStatus,
+            description: `Synced from Shiprocket: ${currentStatus}`,
+            source: "SHIPROCKET_SYNC",
+            awb: parsedSync.shippingPatch.returnAwb || targetAwb,
           });
         } catch (syncErr) {
           console.warn("[Shiprocket Sync Error]:", syncErr);
@@ -927,7 +1136,13 @@ export default async function handler(req, res) {
         success: true,
         awb: targetAwb,
         currentStatus,
-        trackUrl: trackingData?.track_url || `https://shiprocket.co/tracking/${targetAwb}`,
+        lifecycle: parsedSync ? {
+          orderStatus: parsedSync.orderStatus,
+          shipmentStatus: parsedSync.shipmentStatus,
+          returnStatus: parsedSync.returnStatus,
+          shipping: parsedSync.shippingPatch,
+        } : null,
+        trackUrl: trackingData?.track_url || (targetAwb ? `https://shiprocket.co/tracking/${targetAwb}` : ""),
         etd: trackingData?.etd || "",
         activities: formattedActivities,
         raw: trackingData,
@@ -935,9 +1150,84 @@ export default async function handler(req, res) {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // ACTION: cancel-shipment (Admin-only cancel pre-pickup shipment in Shiprocket)
+    // ─────────────────────────────────────────────────────────────────────────
+    if (action === "cancel-shipment" && req.method === "POST") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
+
+      const { orderId, awbCode, shiprocketOrderId } = body;
+      if (!orderId && !awbCode && !shiprocketOrderId) {
+        return res.status(400).json({ success: false, message: "orderId, awbCode, or shiprocketOrderId is required." });
+      }
+
+      let targetSrOrderId = shiprocketOrderId;
+      let targetAwb = awbCode;
+      let orderSnap = null;
+      if (orderId) {
+        orderSnap = await getDoc(doc(db, "orders", orderId));
+        if (orderSnap.exists()) {
+          const d = orderSnap.data();
+          targetSrOrderId = targetSrOrderId || d.shipping?.shiprocketOrderId;
+          targetAwb = targetAwb || d.shipping?.awbCode || d.trackingNumber;
+        }
+      }
+
+      let srOrderRes = null;
+      let srAwbRes = null;
+      if (targetAwb && !String(targetAwb).startsWith("SR-PENDING-")) {
+        srAwbRes = await callShiprocketApi("orders/cancel/shipment/awbs", {
+          method: "POST",
+          body: JSON.stringify({ awbs: [String(targetAwb)] }),
+        });
+      }
+      if (targetSrOrderId) {
+        srOrderRes = await callShiprocketApi("orders/cancel", {
+          method: "POST",
+          body: JSON.stringify({ ids: [Number(targetSrOrderId)] }),
+        });
+      }
+
+      const cancelled = Boolean(srAwbRes?.ok || srOrderRes?.ok);
+      if (orderSnap && orderSnap.exists()) {
+        const d = orderSnap.data();
+        const nowIso = new Date().toISOString();
+        await updateDoc(orderSnap.ref, {
+          shipmentStatus: cancelled ? "Cancelled" : (d.shipmentStatus || "Cancellation Requested"),
+          "shipping.status": cancelled ? "Cancelled" : (d.shipping?.status || "Cancellation Requested"),
+          "shipping.cancelResponse": srOrderRes?.data || srAwbRes?.data || {},
+          updatedAt: serverTimestamp(),
+        });
+        await logActivity({
+          entityType: "shipment",
+          entityId: orderId,
+          action: "SHIPROCKET_CANCEL_ATTEMPT",
+          newValue: cancelled ? "Cancelled" : "Failed/Rejected by Courier",
+          performedBy: adminAuth.email || adminAuth.uid || "Admin",
+          actorRole: adminAuth.role,
+          notes: srOrderRes?.data?.message || srAwbRes?.data?.message || "",
+        });
+      }
+
+      return res.status(cancelled ? 200 : 400).json({
+        success: cancelled,
+        cancelled,
+        message: srOrderRes?.data?.message || srAwbRes?.data?.message || (cancelled ? "Shipment cancelled in Shiprocket." : "Shiprocket could not cancel this shipment (parcel may already be picked up)."),
+        orderResponse: srOrderRes?.data || null,
+        awbResponse: srAwbRes?.data || null,
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // ACTION: book-reverse-pickup (Book Shiprocket Return Pickup for Defective Jewellery)
     // ─────────────────────────────────────────────────────────────────────────
     if (action === "book-reverse-pickup" && req.method === "POST") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
       const {
         requestId,
         pickupAddress = {},
@@ -1189,25 +1479,23 @@ export default async function handler(req, res) {
         } catch (e) {}
       }
 
-      // 10. Send customer email
-      try {
-        fetch(`${process.env.APP_URL || "http://localhost:3000"}/api/send-email`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "replacement",
-            subType: "REVERSE_SCHEDULED",
-            customerEmail: cEmail,
-            customerName: cName,
-            orderId: reqData.orderNumber || reqData.orderId,
-            requestId,
-            courierName,
-            awbCode: reverseAwb,
-            trackingUrl: reverseTrackingUrl,
-            pickupAddress: `${cAddress}, ${cCity} - ${cPincode}`,
-          }),
-        }).catch(() => {});
-      } catch (emailErr) {}
+      // 10. Send customer email directly via SMTP (awaited for serverless reliability)
+      if (cEmail && String(cEmail).includes("@")) {
+        try {
+          const smtpUser = (process.env.SMTP_USER || "").trim();
+          const fromAddress =
+            process.env.SMTP_FROM ||
+            (smtpUser ? `"Velouraz Concierge" <${smtpUser}>` : '"Velouraz" <care@velouraz.in>');
+          await sendMailWithFallback({
+            from: fromAddress,
+            to: cEmail,
+            subject: `Reverse Pickup Scheduled — Return (AWB: ${reverseAwb}) | VELOURAZ`,
+            html: `<p>Dear ${escapeHtml(cName)},</p><p>Our courier partner <strong>${escapeHtml(courierName)}</strong> has been scheduled to collect your piece for Request <strong>#${escapeHtml(requestId)}</strong> (AWB: <strong>${escapeHtml(reverseAwb)}</strong>).</p><p><a href="${escapeHtml(reverseTrackingUrl)}">Track Reverse Pickup</a></p>`,
+          });
+        } catch (emailErr) {
+          console.warn("[Shiprocket Reverse Email Notice]:", emailErr?.message);
+        }
+      }
 
       return res.status(200).json({
         success: true,
@@ -1220,6 +1508,10 @@ export default async function handler(req, res) {
     // ACTION: create-replacement-delivery (Ship Brand-New Replacement Piece)
     // ─────────────────────────────────────────────────────────────────────────
     if (action === "create-replacement-delivery" && req.method === "POST") {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.authorized) {
+        return res.status(401).json({ success: false, message: adminAuth.error || "Administrator authorization required." });
+      }
       const {
         requestId,
         deliveryAddress = {},
@@ -1455,25 +1747,23 @@ export default async function handler(req, res) {
         } catch (e) {}
       }
 
-      // Send dispatch notification email
-      try {
-        fetch(`${process.env.APP_URL || "http://localhost:3000"}/api/send-email`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "replacement",
-            subType: "REPLACEMENT_DISPATCHED",
-            customerEmail: cEmail,
-            customerName: cName,
-            orderId: reqData.orderNumber || reqData.orderId,
-            requestId,
-            courierName,
-            awbCode,
-            trackingUrl,
-            productName: rawProducts[0]?.productName || "Jewellery Piece",
-          }),
-        }).catch(() => {});
-      } catch (e) {}
+      // Send replacement dispatch notification email directly via SMTP (awaited)
+      if (cEmail && String(cEmail).includes("@")) {
+        try {
+          const smtpUser = (process.env.SMTP_USER || "").trim();
+          const fromAddress =
+            process.env.SMTP_FROM ||
+            (smtpUser ? `"Velouraz Concierge" <${smtpUser}>` : '"Velouraz" <care@velouraz.in>');
+          await sendMailWithFallback({
+            from: fromAddress,
+            to: cEmail,
+            subject: `Your Replacement Piece Has Been Dispatched! (AWB: ${awbCode}) | VELOURAZ`,
+            html: `<p>Dear ${escapeHtml(cName)},</p><p>Your replacement piece for Request <strong>#${escapeHtml(requestId)}</strong> has been dispatched via <strong>${escapeHtml(courierName)}</strong> (AWB: <strong>${escapeHtml(awbCode)}</strong>).</p><p><a href="${escapeHtml(trackingUrl)}">Track Replacement Shipment</a></p>`,
+          });
+        } catch (emailErr) {
+          console.warn("[Shiprocket Replacement Email Notice]:", emailErr?.message);
+        }
+      }
 
       return res.status(200).json({
         success: true,
@@ -1485,16 +1775,95 @@ export default async function handler(req, res) {
     // ─────────────────────────────────────────────────────────────────────────
     // ACTION: webhook (Handle Shiprocket Webhook Tracking Callbacks)
     // ─────────────────────────────────────────────────────────────────────────
-    if (action === "webhook" || req.method === "POST" && req.query?.webhook === "true") {
+    if (action === "webhook" || isWebhookRoute || (req.method === "POST" && req.query?.webhook === "true")) {
+      // 1. Authenticate Shiprocket Webhook (official Shiprocket header is `x-api-key`)
+      const configuredSecret = String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim();
+      const strictWebhook = String(process.env.SHIPROCKET_STRICT_WEBHOOK || "").trim().toLowerCase() === "true";
+      const headerToken = String(
+        req.headers?.["x-api-key"] ||
+          req.headers?.["x-shiprocket-signature"] ||
+          req.headers?.["x-webhook-token"] ||
+          (req.headers?.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : "") ||
+          ""
+      ).trim();
+
+      if (configuredSecret) {
+        const expectedBuf = Buffer.from(configuredSecret);
+        const actualBuf = Buffer.from(headerToken);
+        const matches =
+          expectedBuf.length === actualBuf.length &&
+          expectedBuf.length > 0 &&
+          crypto.timingSafeEqual(expectedBuf, actualBuf);
+        if (!matches) {
+          console.warn("[Shiprocket Webhook] Rejected request with invalid or missing webhook secret.");
+          return res.status(401).json({ success: false, message: "Unauthorized webhook signature." });
+        }
+      } else if (strictWebhook) {
+        return res.status(503).json({ success: false, message: "Shiprocket webhook secret not configured." });
+      }
+
+      // 2. Validate payload structure safely (never throw 500 on null or malformed payloads)
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return res.status(200).json({ status: "ignored_malformed_payload" });
+      }
+
       const eventData = body;
-      const awbCode = eventData.awb || eventData.awb_code;
-      const srOrderId = eventData.order_id;
-      const currentStatus = eventData.current_status || eventData.status;
+      const rawAwb = eventData.awb ?? eventData.awb_code;
+      const awbCode =
+        typeof rawAwb === "string" || typeof rawAwb === "number" ? String(rawAwb).trim() : "";
+      const rawSrOrderId = eventData.order_id;
+      const srOrderId =
+        typeof rawSrOrderId === "string" || typeof rawSrOrderId === "number" ? String(rawSrOrderId).trim() : "";
+      const rawStatus = eventData.current_status ?? eventData.status ?? "";
+      const currentStatus = typeof rawStatus === "string" ? rawStatus.trim() : "";
 
       console.log(`[Shiprocket Webhook Received] AWB: ${awbCode}, Status: ${currentStatus}`);
 
       if (!awbCode && !srOrderId) {
         return res.status(200).json({ status: "ignored_missing_identifiers" });
+      }
+
+      // 3. Optional anti-replay check on explicit webhook timestamp header (> 24h stale rejected)
+      const headerTsRaw = req.headers?.["x-webhook-timestamp"];
+      if (headerTsRaw) {
+        const headerTsMs = Number(headerTsRaw) > 1e12 ? Number(headerTsRaw) : Number(headerTsRaw) * 1000 || Date.parse(String(headerTsRaw));
+        if (Number.isFinite(headerTsMs) && Math.abs(Date.now() - headerTsMs) > 24 * 60 * 60 * 1000) {
+          return res.status(401).json({ success: false, message: "Stale webhook timestamp rejected." });
+        }
+      }
+
+      const eventTimestamp =
+        typeof (eventData.current_timestamp || eventData.timestamp || eventData.date) === "string"
+          ? String(eventData.current_timestamp || eventData.timestamp || eventData.date).trim()
+          : "";
+      const incomingTsMs = eventTimestamp ? Date.parse(eventTimestamp) : NaN;
+
+      // 4. Atomic Deduplication Claim (prevents duplicate mutations & concurrent race double-processing)
+      const activityStr = typeof eventData.activity === "string" ? eventData.activity.trim() : "";
+      const dedupHash = crypto
+        .createHash("sha256")
+        .update(`${awbCode}|${srOrderId}|${currentStatus}|${eventTimestamp}|${activityStr}`)
+        .digest("hex")
+        .slice(0, 40);
+
+      const dedupRef = doc(db, "processed_shiprocket_webhooks", dedupHash);
+      const dedupClaimed = await runTransaction(db, async (tx) => {
+        const existingWebhook = await tx.get(dedupRef);
+        if (existingWebhook.exists()) return false;
+        tx.set(dedupRef, {
+          dedupHash,
+          awbCode,
+          srOrderId,
+          currentStatus,
+          status: "PROCESSING",
+          claimedAt: serverTimestamp(),
+        });
+        return true;
+      });
+
+      if (!dedupClaimed) {
+        console.log(`[Shiprocket Webhook] Duplicate or concurrent event ignored (${dedupHash})`);
+        return res.status(200).json({ status: "already_processed", deduplicated: true });
       }
 
       // Check if this AWB belongs to a replacement request (reverse pickup or replacement delivery)
@@ -1506,20 +1875,22 @@ export default async function handler(req, res) {
           if (!revSnap.empty) {
             const reqDoc = revSnap.docs[0];
             const data = reqDoc.data();
-            const statusLower = String(currentStatus || "").toLowerCase();
+            const statusLower = currentStatus.toLowerCase();
 
             let newReqStatus = data.status;
             if (statusLower.includes("delivered") || statusLower.includes("return delivered")) {
               newReqStatus = "RETURN_RECEIVED";
             } else if (statusLower.includes("picked up") || statusLower.includes("in transit")) {
-              newReqStatus = "REVERSE_PICKED_UP";
+              if (data.status !== "RETURN_RECEIVED" && data.status !== "REPLACEMENT_DELIVERED") {
+                newReqStatus = "REVERSE_PICKED_UP";
+              }
             }
 
             const existingTimeline = Array.isArray(data.timeline) ? data.timeline : [];
             const newEvent = {
               status: newReqStatus,
               title: `Reverse Logistics: ${currentStatus}`,
-              description: eventData.activity || `Courier reverse update: ${currentStatus}`,
+              description: activityStr || `Courier reverse update: ${currentStatus}`,
               actor: "Shiprocket Courier",
               timestamp: new Date().toISOString(),
             };
@@ -1540,20 +1911,22 @@ export default async function handler(req, res) {
           if (!repSnap.empty) {
             const reqDoc = repSnap.docs[0];
             const data = reqDoc.data();
-            const statusLower = String(currentStatus || "").toLowerCase();
+            const statusLower = currentStatus.toLowerCase();
 
             let newReqStatus = data.status;
             if (statusLower.includes("delivered")) {
               newReqStatus = "REPLACEMENT_DELIVERED";
             } else if (statusLower.includes("out for delivery")) {
-              newReqStatus = "REPLACEMENT_PROCESSING";
+              if (data.status !== "REPLACEMENT_DELIVERED") {
+                newReqStatus = "REPLACEMENT_PROCESSING";
+              }
             }
 
             const existingTimeline = Array.isArray(data.timeline) ? data.timeline : [];
             const newEvent = {
               status: newReqStatus,
               title: `Replacement Delivery: ${currentStatus}`,
-              description: eventData.activity || `Courier delivery update: ${currentStatus}`,
+              description: activityStr || `Courier delivery update: ${currentStatus}`,
               actor: "Shiprocket Courier",
               timestamp: new Date().toISOString(),
             };
@@ -1572,54 +1945,198 @@ export default async function handler(req, res) {
         }
       }
 
-      // Query order in Firestore (Standard forward order)
+      // Query order in Firestore (Standard forward order, or match by returnAwb)
       let targetDoc = null;
       if (awbCode) {
         const q = query(collection(db, "orders"), where("shipping.awbCode", "==", awbCode));
         const snap = await getDocs(q);
         if (!snap.empty) targetDoc = snap.docs[0];
+
+        if (!targetDoc) {
+          const qRet = query(collection(db, "orders"), where("shipping.returnAwb", "==", awbCode));
+          const snapRet = await getDocs(qRet);
+          if (!snapRet.empty) targetDoc = snapRet.docs[0];
+        }
       }
 
-      if (!targetDoc && srOrderId) {
+      if (!targetDoc && srOrderId && Number.isFinite(Number(srOrderId))) {
         const q = query(collection(db, "orders"), where("shipping.shiprocketOrderId", "==", Number(srOrderId)));
         const snap = await getDocs(q);
         if (!snap.empty) targetDoc = snap.docs[0];
       }
 
       if (targetDoc) {
-        const orderData = targetDoc.data();
-        let newOrderStatus = orderData.orderStatus;
-        const statusLower = String(currentStatus || "").toLowerCase();
-
-        if (statusLower.includes("delivered")) {
-          newOrderStatus = "Delivered";
-        } else if (statusLower.includes("out for delivery")) {
-          newOrderStatus = "Out for Delivery";
-        } else if (statusLower.includes("in transit") || statusLower.includes("reached")) {
-          newOrderStatus = "In Transit";
-        } else if (statusLower.includes("picked up") || statusLower.includes("shipped")) {
-          newOrderStatus = "Shipped";
-        } else if (statusLower.includes("cancelled") || statusLower.includes("rto")) {
-          newOrderStatus = "Cancelled";
-        }
-
-        const newEvent = {
-          status: currentStatus,
-          activity: eventData.activity || eventData.scans || `Courier update: ${currentStatus}`,
-          location: eventData.location || "Transit Hub",
-          timestamp: new Date().toISOString(),
+        const getLifecycleRank = (oStatus = "", rStatus = "") => {
+          const os = String(oStatus || "").toLowerCase();
+          const rs = String(rStatus || "").toLowerCase();
+          if (os.includes("cancelled") || os.includes("refund completed") || os.includes("return completed") || os === "returned") return 100;
+          if (os.includes("qc passed") || os.includes("qc failed") || os.includes("partially returned") || os.includes("refunded")) return 90;
+          if (os.includes("return qc pending") || rs === "returned to seller") return 80;
+          if (os.includes("rto in transit") || rs === "rto in transit" || os.includes("return requested") || os.includes("return approved")) return 70;
+          if (os === "delivered") return 60;
+          if (os.includes("delivery failed") || os.includes("ndr")) return 50;
+          if (os.includes("out for delivery")) return 40;
+          if (os.includes("in transit")) return 30;
+          if (os.includes("shipped") || os.includes("packed")) return 20;
+          if (os.includes("confirmed") || os.includes("processing")) return 10;
+          return 0;
         };
 
-        const existingHistory = Array.isArray(orderData.trackingHistory) ? orderData.trackingHistory : [];
+        const nowIso = new Date().toISOString();
+        const newEvent = {
+          status: currentStatus,
+          activity: activityStr || (typeof eventData.scans === "string" ? eventData.scans : "") || `Courier update: ${currentStatus}`,
+          location: typeof eventData.location === "string" ? eventData.location : "Transit Hub",
+          timestamp: eventTimestamp || nowIso,
+          awb: awbCode || "",
+        };
 
-        await updateDoc(targetDoc.ref, {
-          orderStatus: newOrderStatus,
-          "shipping.status": currentStatus,
-          trackingHistory: [...existingHistory, newEvent],
-          updatedAt: serverTimestamp(),
+        const txResult = await runTransaction(db, async (tx) => {
+          const freshSnap = await tx.get(targetDoc.ref);
+          if (!freshSnap.exists()) return null;
+          const orderData = freshSnap.data();
+          const parsed = parseShiprocketRtoAndLifecycle(currentStatus, eventData, orderData);
+          const existingHistory = Array.isArray(orderData.trackingHistory) ? orderData.trackingHistory : [];
+
+          const currentRank = getLifecycleRank(orderData.orderStatus, orderData.returnStatus);
+          const incomingRank = getLifecycleRank(parsed.orderStatus, parsed.returnStatus);
+          const lastWebhookTsMs = Number(orderData.lastWebhookTimestampMs || 0);
+          const isTimestampOlder = Number.isFinite(incomingTsMs) && lastWebhookTsMs > 0 && incomingTsMs < lastWebhookTsMs;
+          const shouldRegressStatus = incomingRank < currentRank || isTimestampOlder;
+
+          const updates = {
+            trackingHistory: [...existingHistory, newEvent],
+            updatedAt: serverTimestamp(),
+          };
+
+          if (!shouldRegressStatus) {
+            updates.orderStatus = parsed.orderStatus;
+            updates.status = parsed.orderStatus;
+            updates.shipmentStatus = parsed.shipmentStatus;
+            updates.returnStatus = parsed.returnStatus;
+            updates.shipping = parsed.shippingPatch;
+            if (Number.isFinite(incomingTsMs)) {
+              updates.lastWebhookTimestampMs = incomingTsMs;
+            }
+            // Note: Inventory is NEVER automatically restored by webhook — physical receipt & QC required!
+            if (parsed.isRtoDelivered) {
+              updates.physicalReturnReceived = true;
+              updates.physicalReturnReceivedAt = parsed.shippingPatch.actualReturnDeliveryDate || nowIso;
+              if (!orderData.inventoryRestored) {
+                updates.inventoryRestorationStatus = "QC Pending";
+              }
+            } else if (parsed.isRtoActive && !orderData.inventoryRestored) {
+              updates.inventoryRestorationStatus = "Pending Physical Return";
+            }
+          } else {
+            // Merge non-regressing RTO/return metadata if newly supplied, without downgrading status
+            updates.shipping = {
+              ...(orderData.shipping || {}),
+              ...(parsed.shippingPatch.returnAwb && !orderData.shipping?.returnAwb ? { returnAwb: parsed.shippingPatch.returnAwb } : {}),
+              ...(parsed.shippingPatch.returnShipmentId && !orderData.shipping?.returnShipmentId ? { returnShipmentId: parsed.shippingPatch.returnShipmentId } : {}),
+              ...(parsed.shippingPatch.actualReturnDeliveryDate && !orderData.shipping?.actualReturnDeliveryDate
+                ? { actualReturnDeliveryDate: parsed.shippingPatch.actualReturnDeliveryDate }
+                : {}),
+              lastTrackingUpdate: nowIso,
+            };
+          }
+
+          tx.update(targetDoc.ref, updates);
+          return { orderData, parsed, appliedStatusUpdate: !shouldRegressStatus };
         });
 
-        console.log(`[Shiprocket Webhook] Updated Order #${targetDoc.id} status to ${newOrderStatus}`);
+        if (txResult) {
+          const { orderData, parsed, appliedStatusUpdate } = txResult;
+
+          if (appliedStatusUpdate && (parsed.isRtoActive || parsed.isRtoDelivered)) {
+            const returnId = `RTO-${targetDoc.id.slice(-6).toUpperCase()}`;
+            await setDoc(
+              doc(db, "orders", targetDoc.id, "returns", returnId),
+              {
+                returnId,
+                type: "RTO",
+                returnReason: parsed.shippingPatch.ndrReason || "Courier RTO",
+                originalShipmentId: orderData.shipping?.shipmentId || null,
+                originalShiprocketOrderId: orderData.shipping?.shiprocketOrderId || null,
+                originalAwb: orderData.shipping?.awbCode || awbCode || null,
+                returnShipmentId: parsed.shippingPatch.returnShipmentId || null,
+                returnAWB: parsed.shippingPatch.returnAwb || null,
+                returnCourierName: parsed.shippingPatch.returnCourierName || null,
+                returnTrackingUrl: parsed.shippingPatch.returnTrackingUrl || null,
+                returnStatus: parsed.returnStatus,
+                rtoInitiatedAt: parsed.shippingPatch.rtoInitiatedAt || nowIso,
+                receivedAt: parsed.isRtoDelivered ? (parsed.shippingPatch.actualReturnDeliveryDate || nowIso) : null,
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
+
+          await addOrderTrackingEvent(targetDoc.id, {
+            eventType: parsed.isRtoDelivered ? "RTO_DELIVERED" : parsed.isRtoActive ? "RTO_TRACKING" : parsed.isNdrOrFailed ? "NDR_FAILED" : "COURIER_WEBHOOK",
+            eventStatus: currentStatus,
+            description: appliedStatusUpdate
+              ? newEvent.activity
+              : `${newEvent.activity} [Historical scan logged without regressing ${orderData.orderStatus}]`,
+            source: "SHIPROCKET_WEBHOOK",
+            awb: awbCode || "",
+            location: newEvent.location,
+            timestamp: newEvent.timestamp,
+          });
+
+          await logActivity({
+            entityType: "order",
+            entityId: targetDoc.id,
+            action: appliedStatusUpdate ? "SHIPROCKET_WEBHOOK_UPDATE" : "SHIPROCKET_WEBHOOK_OUT_OF_ORDER_LOGGED",
+            previousValue: orderData.orderStatus,
+            newValue: `${parsed.orderStatus} (${currentStatus})`,
+            performedBy: "Shiprocket Webhook",
+            actorRole: "webhook",
+          });
+
+          // Deduplicated RTO / Return email notifications (awaited cleanly for Vercel)
+          if (appliedStatusUpdate) {
+            const custEmail = orderData.email || orderData.shippingAddress?.email;
+            const custName = orderData.customerName || orderData.shippingAddress?.name;
+            if (parsed.isRtoDelivered) {
+              await sendDeduplicatedLifecycleEmail({
+                dedupKey: `rto_recv_${targetDoc.id}`,
+                eventType: "returned_to_seller",
+                orderId: targetDoc.id,
+                recipientEmail: custEmail,
+                customerName: custName,
+                context: { orderNumber: orderData.orderNumber || targetDoc.id },
+              });
+            } else if (parsed.isRtoActive) {
+              const isInit = currentStatus.toLowerCase().includes("initiated");
+              await sendDeduplicatedLifecycleEmail({
+                dedupKey: `${isInit ? "rto_init" : "rto_transit"}_${targetDoc.id}`,
+                eventType: isInit ? "rto_initiated" : "rto_in_transit",
+                orderId: targetDoc.id,
+                recipientEmail: custEmail,
+                customerName: custName,
+                context: {
+                  orderNumber: orderData.orderNumber || targetDoc.id,
+                  awb: parsed.shippingPatch.returnAwb || awbCode,
+                  courierName: parsed.shippingPatch.returnCourierName || orderData.shipping?.courierName,
+                  reason: parsed.shippingPatch.ndrReason,
+                },
+              });
+            }
+          }
+
+          console.log(`[Shiprocket Webhook] Processed Order #${targetDoc.id} (statusChanged=${appliedStatusUpdate})`);
+        }
+      }
+
+      // Finalize webhook processing status
+      try {
+        await updateDoc(dedupRef, {
+          status: "PROCESSED",
+          processedAt: serverTimestamp(),
+        });
+      } catch {
+        // ignore completion metadata update error
       }
 
       return res.status(200).json({ status: "success", received: true });

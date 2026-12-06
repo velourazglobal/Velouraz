@@ -6,8 +6,18 @@ import nodemailer from "nodemailer";
 //   Local → .env file
 //   Production → Vercel Dashboard → Project → Settings → Environment Variables
 
+const stripHeaderInjection = (val = "") =>
+  String(val || "").replace(/[\r\n\0]+/g, " ").trim();
+
+const maskMailAddress = (email = "") => {
+  const s = String(email || "").trim();
+  const at = s.indexOf("@");
+  if (at <= 1) return s ? "***" : "";
+  return `${s.slice(0, 2)}***${s.slice(at)}`;
+};
+
 const createTransporter = (port, secure) => {
-  const host = process.env.SMTP_HOST;
+  const host = (process.env.SMTP_HOST || "").trim();
   const user = (process.env.SMTP_USER || "").trim();
   const pass = (process.env.SMTP_PASS || "").trim();
 
@@ -24,25 +34,33 @@ const createTransporter = (port, secure) => {
     secure,
     auth: { user, pass },
     tls: { rejectUnauthorized: false },
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 20000,
+    connectionTimeout: 4000,
+    greetingTimeout: 4000,
+    socketTimeout: 5000,
   });
 };
 
 /**
  * Sends mail with automatic fallback between Port 465 (SSL) and Port 587 (STARTTLS)
- * Returns simulated success in dev mode if SMTP is not configured.
+ * Sanitizes email headers to block CRLF injection and enforces bounded Vercel execution time.
  */
-export const sendMailWithFallback = async (mailOptions) => {
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
+export const sendMailWithFallback = async (mailOptions = {}) => {
+  const smtpUser = (process.env.SMTP_USER || "").trim();
+  const smtpPass = (process.env.SMTP_PASS || "").trim();
+
+  const safeOptions = {
+    ...mailOptions,
+    ...(mailOptions.from ? { from: stripHeaderInjection(mailOptions.from) } : {}),
+    ...(mailOptions.to ? { to: stripHeaderInjection(mailOptions.to) } : {}),
+    ...(mailOptions.replyTo ? { replyTo: stripHeaderInjection(mailOptions.replyTo) } : {}),
+    ...(mailOptions.subject ? { subject: stripHeaderInjection(mailOptions.subject) } : {}),
+  };
 
   // Dev mode: simulate email if SMTP not configured
   if (!smtpUser || !smtpPass) {
     console.warn(
       "[Velouraz Mailer] SMTP not configured — email simulated in dev mode.\n" +
-      `  To: ${mailOptions.to}\n  Subject: ${mailOptions.subject}`
+      `  To: ${maskMailAddress(safeOptions.to)}\n  Subject: ${safeOptions.subject}`
     );
     return { simulated: true, messageId: `dev-${Date.now()}` };
   }
@@ -52,9 +70,17 @@ export const sendMailWithFallback = async (mailOptions) => {
     process.env.SMTP_SECURE === "true" ||
     (process.env.SMTP_SECURE !== "false" && primaryPort === 465);
 
+  const sendWithBoundedTimeout = (transporter) =>
+    Promise.race([
+      transporter.sendMail(safeOptions),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("SMTP dispatch exceeded 4500ms timeout")), 4500)
+      ),
+    ]);
+
   try {
     const transporter = createTransporter(primaryPort, primarySecure);
-    return await transporter.sendMail(mailOptions);
+    return await sendWithBoundedTimeout(transporter);
   } catch (err) {
     console.warn(
       `[Velouraz Mailer] Primary attempt (port ${primaryPort}) failed: ${err.message}. Trying fallback port...`
@@ -62,7 +88,7 @@ export const sendMailWithFallback = async (mailOptions) => {
     const fallbackPort = primaryPort === 465 ? 587 : 465;
     const fallbackSecure = fallbackPort === 465;
     const fallbackTransporter = createTransporter(fallbackPort, fallbackSecure);
-    return await fallbackTransporter.sendMail(mailOptions);
+    return await sendWithBoundedTimeout(fallbackTransporter);
   }
 };
 

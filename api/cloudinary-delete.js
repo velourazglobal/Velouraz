@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { verifyAdminRequest } from "../server-utils/firebaseServer.js";
+import { parseCloudinaryServerConfig } from "../server-utils/lifecycleHelpers.js";
 
 // ─── Cloudinary Deletion API ────────────────────────────────────────────────
 // Requires: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET
@@ -41,20 +42,23 @@ export default async function handler(req, res) {
     });
   }
 
-  const cloudName = process.env.VITE_CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  const cld = parseCloudinaryServerConfig();
+  const { cloudName, apiKey, apiSecret, isNumericApiKey, apiKeyWasUri } = cld;
 
-  // Validate all three credentials are present
-  if (!cloudName || !apiKey || !apiSecret) {
+  if (apiKeyWasUri) {
+    console.warn("[Cloudinary Config Notice] CLOUDINARY_API_KEY contained a URI; parsed numeric key safely. Please separate CLOUDINARY_URL and numeric CLOUDINARY_API_KEY in environment settings.");
+  }
+
+  // Validate all three credentials are present and properly formatted
+  if (!cloudName || !apiKey || !apiSecret || !isNumericApiKey) {
     const missing = [
       !cloudName && "CLOUDINARY_CLOUD_NAME",
-      !apiKey && "CLOUDINARY_API_KEY",
+      (!apiKey || !isNumericApiKey) && "CLOUDINARY_API_KEY (numeric)",
       !apiSecret && "CLOUDINARY_API_SECRET",
     ].filter(Boolean);
     return res.status(503).json({
-      error: `Cloudinary deletion is not configured. Missing environment variables: ${missing.join(", ")}. ` +
-        `Add them in Vercel Dashboard → Project → Settings → Environment Variables.`,
+      error: `Cloudinary deletion is not properly configured (${missing.join(", ")}). ` +
+        `Configure CLOUDINARY_URL or separate numeric CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET in Vercel.`,
     });
   }
 
@@ -85,6 +89,7 @@ export default async function handler(req, res) {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: formBody,
+          signal: AbortSignal.timeout(5000),
         }
       );
       const data = await response.json();

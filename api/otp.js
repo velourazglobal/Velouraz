@@ -1,15 +1,18 @@
 import crypto from "crypto";
 import { sendMailWithFallback } from "../server-utils/mailer.js";
-import { 
-  db, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  updateDoc, 
-  collection, 
-  query, 
-  where, 
-  getDocs 
+import {
+  db,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  issueCustomerSessionToken,
+  createFirebaseCustomToken,
+  maskEmail,
 } from "../server-utils/firebaseServer.js";
 
 const normalizeEmail = (email) => {
@@ -18,7 +21,10 @@ const normalizeEmail = (email) => {
 };
 
 const hashOtp = (email, otp) => {
-  const secret = process.env.OTP_SECRET || "velouraz_secure_otp_salt_2026";
+  const secret = (process.env.OTP_SECRET || "").trim();
+  if (!secret) {
+    throw new Error("OTP_SECRET is not configured on server.");
+  }
   return crypto.createHmac("sha256", secret).update(`${email}:${otp}`).digest("hex");
 };
 
@@ -155,11 +161,16 @@ export default async function handler(req, res) {
         }
       }
 
+      const sessionToken = issueCustomerSessionToken({ uid: userId, email: cleanEmail });
+      const customToken = await createFirebaseCustomToken(userId, { email: cleanEmail });
+
       return res.status(200).json({
         success: true,
         uid: userId,
         isNewUser,
         email: cleanEmail,
+        sessionToken,
+        ...(customToken ? { customToken } : {}),
       });
     } catch (error) {
       console.error("[Velouraz API] Verify OTP error:", error);
@@ -263,7 +274,7 @@ export default async function handler(req, res) {
     };
 
     await sendMailWithFallback(mailOptions);
-    console.log(`[Velouraz API] OTP email dispatched successfully to ${cleanEmail}`);
+    console.log(`[Velouraz API] OTP email dispatched successfully to ${maskEmail(cleanEmail)}`);
 
     return res.status(200).json({
       success: true,

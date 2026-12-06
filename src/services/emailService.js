@@ -5,6 +5,29 @@
  */
 
 import { requestOtp } from "./otpService";
+import { auth } from "../components/Firebase";
+
+async function getClientAuthHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  try {
+    if (auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        return headers;
+      }
+    }
+    if (typeof window !== "undefined") {
+      const otpToken = localStorage.getItem("velouraz_session_token");
+      if (otpToken) {
+        headers.Authorization = `Bearer ${otpToken}`;
+      }
+    }
+  } catch {
+    // fallback safely for guest checkout
+  }
+  return headers;
+}
 
 /**
  * Send 6-Digit Email OTP via Vercel Serverless API
@@ -28,11 +51,10 @@ export const sendOtpViaEmailJS = sendOtpViaNodemailer;
 export const sendOrderEmails = async (orderData) => {
   console.log("[EmailService] Initiating order email dispatches for Order #" + (orderData.id || orderData.orderId));
   try {
+    const headers = await getClientAuthHeaders();
     const response = await fetch("/api/send-order-email", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify(orderData),
     });
 
@@ -68,11 +90,10 @@ export const sendOrderNotificationToAdmin = sendOrderEmails;
 export const sendAdminCredentialsEmail = async ({ email, adminId, displayName, password }) => {
   try {
     const loginUrl = `${window.location.origin}/admin`;
+    const headers = await getClientAuthHeaders();
     const response = await fetch("/api/send-admin-credentials", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({
         email,
         adminId,

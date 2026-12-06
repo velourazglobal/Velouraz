@@ -23,7 +23,10 @@ service cloud.firestore {
 
     // ─── User Profile & Subcollections ───────────────────────────────────────
     match /users/{userId} {
-      allow read, write: if isOwner(userId) || isPrivileged();
+      allow read: if isOwner(userId) || isPrivileged();
+      allow create: if (isOwner(userId) && !('role' in request.resource.data) && !('isAdmin' in request.resource.data) && !('isSuperAdmin' in request.resource.data)) || isPrivileged();
+      allow update: if (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'isSuperAdmin'])) || isPrivileged();
+      allow delete: if isOwner(userId) || isPrivileged();
 
       match /{allSubcollections=**} {
         allow read, write: if isOwner(userId) || isPrivileged();
@@ -103,24 +106,120 @@ service cloud.firestore {
       allow write: if isPrivileged();
     }
 
-    // ─── Orders ──────────────────────────────────────────────────────────────
-    // Public creation allows guest & user checkout.
-    // Reading is strictly limited to the order owner or verified administrators.
-    // Price and payment status can never be tampered with by clients.
+    // ─── Orders & Subcollections (trackingEvents, returns) ───────────────────
+    // Orders are created & updated server-side via Firebase Admin SDK.
+    // Customers can read only their own orders and only attach their own userId on guest sync.
+    // All lifecycle, financial, cancellation, QC, invoice, shipment, and inventory fields are immutable to clients.
     match /orders/{orderId} {
-      allow create: if true;
+      allow create: if isPrivileged() || (
+        (request.resource.data.paymentStatus in ['PENDING', 'COD Pending']) &&
+        (request.resource.data.orderStatus in ['PENDING', 'Pending']) &&
+        !('refundStatus' in request.resource.data) &&
+        !('creditNoteStatus' in request.resource.data) &&
+        !('inventoryRestored' in request.resource.data) &&
+        !('cancellationRequest' in request.resource.data) &&
+        !('qcInspection' in request.resource.data)
+      );
       allow read: if isPrivileged() || (
         request.auth != null && (
           resource.data.userId == request.auth.uid ||
-          resource.data.email == request.auth.token.email
+          resource.data.email == request.auth.token.email ||
+          resource.data.shippingAddress.email == request.auth.token.email
         )
       );
       allow update: if isPrivileged() || (
         request.auth != null &&
-        resource.data.userId == request.auth.uid &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'orderStatus', 'razorpayPaymentId', 'total']))
+        resource.data.email == request.auth.token.email &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId', 'updatedAt']) &&
+        request.resource.data.userId == request.auth.uid
       );
       allow delete: if isPrivileged();
+
+      match /trackingEvents/{eventId} {
+        allow read: if isPrivileged() || (
+          request.auth != null && (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.email == request.auth.token.email
+          )
+        );
+        allow write: if isPrivileged();
+      }
+
+      match /returns/{returnId} {
+        allow read: if isPrivileged() || (
+          request.auth != null && (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.email == request.auth.token.email
+          )
+        );
+        allow write: if isPrivileged();
+      }
+    }
+
+    // ─── Credit Notes (Immutable financial documents) ─────────────────────────
+    match /creditNotes/{creditNoteId} {
+      allow read: if isPrivileged() || (
+        request.auth != null && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.customerEmail == request.auth.token.email
+        )
+      );
+      allow write: if isPrivileged();
+    }
+
+    // ─── Refunds ──────────────────────────────────────────────────────────────
+    match /refunds/{refundId} {
+      allow read: if isPrivileged() || (
+        request.auth != null && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.customerEmail == request.auth.token.email
+        )
+      );
+      allow write: if isPrivileged();
+    }
+
+    // ─── Inventory Transactions & Audit Logs (Admin-only) ────────────────────
+    match /inventoryTransactions/{txId} {
+      allow read, write: if isPrivileged();
+    }
+
+    match /activityLogs/{logId} {
+      allow read, write: if isPrivileged();
+    }
+
+    match /notificationLogs/{logId} {
+      allow read, write: if isPrivileged();
+    }
+
+    match /counters/{counterId} {
+      allow read, write: if isPrivileged();
+    }
+
+    match /processed_shiprocket_webhooks/{eventId} {
+      allow read, write: if isPrivileged();
+    }
+
+    // ─── OTP Sessions (Server Admin SDK only) ────────────────────────────────
+    match /otpSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // ─── Customer Return / Replacement Requests ──────────────────────────────
+    match /replacementRequests/{reqId} {
+      allow read: if isPrivileged() || (
+        request.auth != null && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.customerEmail == request.auth.token.email
+        )
+      );
+      allow create: if isPrivileged() || (
+        request.auth != null &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.status == 'REQUESTED' &&
+        request.resource.data.admin.reviewedBy == null &&
+        request.resource.data.admin.inspectionStatus == null
+      );
+      allow update, delete: if isPrivileged();
     }
 
     // ─── Site Settings & World Edits ─────────────────────────────────────────

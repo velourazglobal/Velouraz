@@ -6,7 +6,14 @@ import {
   collection,
   getDocs,
   serverTimestamp,
+  verifyAdminRequest,
+  checkFirebaseAdminHealth,
+  safeStructuredLog,
 } from "../server-utils/firebaseServer.js";
+import {
+  diagnoseRazorpayConfig,
+  parseCloudinaryServerConfig,
+} from "../server-utils/lifecycleHelpers.js";
 
 // Default coupons fallback matching couponService.js
 const DEFAULT_COUPONS = [
@@ -58,6 +65,32 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  // Admin-only infrastructure & payment credential health diagnostic (never prints secrets)
+  if (req.method === "GET" && req.query?.action === "health") {
+    const adminCheck = await verifyAdminRequest(req);
+    if (!adminCheck.authorized) {
+      return res.status(401).json({ success: false, message: adminCheck.error || "Admin authorization required." });
+    }
+    const [firebaseHealth, rzpDiag, cldDiag] = await Promise.all([
+      checkFirebaseAdminHealth(),
+      Promise.resolve(diagnoseRazorpayConfig()),
+      Promise.resolve(parseCloudinaryServerConfig()),
+    ]);
+    return res.status(200).json({
+      success: true,
+      firebaseAdmin: firebaseHealth,
+      razorpay: rzpDiag,
+      cloudinary: {
+        configured: cldDiag.configured,
+        isNumericApiKey: cldDiag.isNumericApiKey,
+        apiKeyWasUri: cldDiag.apiKeyWasUri,
+        cloudNameConfigured: Boolean(cldDiag.cloudName),
+      },
+      shiprocketConfigured: Boolean((process.env.SHIPROCKET_EMAIL || "").trim() && (process.env.SHIPROCKET_PASSWORD || "").trim()),
+      smtpConfigured: Boolean((process.env.SMTP_HOST || "").trim() && (process.env.SMTP_USER || "").trim() && (process.env.SMTP_PASS || "").trim()),
+    });
+  }
+
   if (req.method !== "POST") {
     return res.status(405).json({
       success: false,
@@ -91,11 +124,15 @@ export default async function handler(req, res) {
       notes: rawNotes = {},
     } = body || {};
 
-    const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keyId = String(process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || "")
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
+    const keySecret = String(process.env.RAZORPAY_KEY_SECRET || "")
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
 
     if (!keyId || !keySecret) {
-      console.error("[Razorpay API] Missing keyId or keySecret in environment.");
+      safeStructuredLog("create-order", "razorpay_missing_credentials", diagnoseRazorpayConfig());
       return res.status(500).json({
         success: false,
         message: "Razorpay credentials are not configured on the server.",
@@ -304,12 +341,16 @@ export default async function handler(req, res) {
             ...(cleanGiftMessage ? { giftMessage: cleanGiftMessage.slice(0, 250) } : {}),
           },
         }),
+        signal: AbortSignal.timeout(7000),
       });
 
-      const rzpData = await rzpResponse.json();
+      const rzpData = await rzpResponse.json().catch(() => ({}));
 
       if (!rzpResponse.ok || !rzpData.id) {
-        console.error("[Razorpay API Error]:", rzpData);
+        safeStructuredLog("create-order", "razorpay_order_failed", {
+          status: rzpResponse.status,
+          ...diagnoseRazorpayConfig(),
+        });
         return res.status(rzpResponse.status || 500).json({
           success: false,
           message: rzpData.error?.description || "Failed to create Razorpay payment order.",
@@ -367,8 +408,14 @@ export default async function handler(req, res) {
       try {
         await setDoc(newOrderDocRef, pendingOrderData);
       } catch (firestoreWriteErr) {
-        console.error("[Firestore Pending Order Write Error]:", firestoreWriteErr);
-        // We still proceed so customer can pay, but log warning
+        safeStructuredLog("create-order", "pending_order_persistence_failed", {
+          orderNumber,
+          error: firestoreWriteErr?.message || "Firestore write failed",
+        });
+        return res.status(500).json({
+          success: false,
+          message: "Could not initialize order record safely before checkout. Please retry.",
+        });
       }
 
       return res.status(200).json({
@@ -411,12 +458,16 @@ export default async function handler(req, res) {
         receipt: orderReceipt,
         notes: rawNotes,
       }),
+      signal: AbortSignal.timeout(7000),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      console.error("[Razorpay Order API Error]:", data);
+      safeStructuredLog("create-order", "razorpay_raw_order_failed", {
+        status: response.status,
+        ...diagnoseRazorpayConfig(),
+      });
       return res.status(response.status || 500).json({
         success: false,
         message: data.error?.description || "Failed to create order with Razorpay.",

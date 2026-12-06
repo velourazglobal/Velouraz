@@ -23,6 +23,7 @@ import {
   Menu,
   X,
   LayoutDashboard,
+  BarChart3,
   ShoppingBag,
   List,
   Users,
@@ -87,6 +88,8 @@ const sidebarItems = [
   { name: "Products", icon: Package, desc: "Catalog" },
   { name: "Product Images", icon: Images, desc: "Manage product photos & gallery" },
   { name: "Orders", icon: ShoppingBag, desc: "Transactions" },
+  { name: "Credit Notes", icon: FileText, desc: "GST Credit Notes & Reversals" },
+  { name: "Returns & Analytics", icon: BarChart3, desc: "Cancellation, RTO & Refund Reports" },
   { name: "Replacement Manager", icon: RotateCcw, desc: "Customer replacement requests & reverse pickups" },
   { name: "Stock Notifications", icon: Bell, desc: "Back-in-stock alert requests" },
   { name: "Categories", icon: List, desc: "Structure" },
@@ -421,9 +424,13 @@ const Admin = () => {
         return (
           <>
             <MetricCards cards={cards} />
-            <OrdersTable orders={orders} />
+            <OrdersTable key="orders-all" orders={orders} initialView="all" />
           </>
         );
+      case "Credit Notes":
+        return <OrdersTable key="orders-cn" orders={orders} initialView="credit_notes" />;
+      case "Returns & Analytics":
+        return <OrdersTable key="orders-analytics" orders={orders} initialView="analytics" />;
       case "Replacement Manager":
       case "ReplacementsManager":
       case "Returns & Replacements":

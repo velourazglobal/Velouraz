@@ -23,7 +23,7 @@ dist-ssr
 .env.staging
 .env.*.local
 
-# ─── FIREBASE ─────────────────────────────────────────────────────
+# ─── FIREBASE & ADMIN SERVICE ACCOUNT CREDENTIALS (NEVER COMMIT) ───
 .firebase/
 firebase-debug.log
 firestore-debug.log
@@ -32,6 +32,11 @@ functions/.env
 functions/.env.local
 functions/node_modules
 .firebaserc
+config/
+secure-credentials/
+velouraz_firebase_admin_sdk.json
+firebase-service-account.json
+*firebase-adminsdk*.json
 
 # ─── TEMPORARY UPLOAD SCRIPTS — Do NOT commit to production ───────
 upload*.js

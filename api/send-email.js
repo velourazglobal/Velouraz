@@ -1,5 +1,24 @@
 import { sendMailWithFallback } from "../server-utils/mailer.js";
-import { verifyAdminRequest } from "../server-utils/firebaseServer.js";
+import {
+  db,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  verifyAdminRequest,
+  verifyCustomerOrAdminToken,
+  maskEmail,
+} from "../server-utils/firebaseServer.js";
+import {
+  sanitizeEmailHeader,
+  escapeHtml,
+  checkEmailRateLimit,
+} from "../server-utils/lifecycleHelpers.js";
 
 const normalizeEmail = (email) => {
   if (!email || typeof email !== "string") return "";
@@ -191,7 +210,7 @@ export default async function handler(req, res) {
       };
 
       await sendMailWithFallback(mailOptions);
-      console.log(`[Velouraz API] Admin credentials email dispatched via Nodemailer to ${cleanEmail}`);
+      console.log(`[Velouraz API] Admin credentials email dispatched via Nodemailer to ${maskEmail(cleanEmail)}`);
       return res.status(200).json({
         success: true,
         message: "Admin credentials emailed successfully via Nodemailer.",
@@ -205,8 +224,15 @@ export default async function handler(req, res) {
     }
   }
 
-  // ─── SHIPPING NOTIFICATION EMAIL (SHIPROCKET DISPATCH) ──────────────────────
+  // ─── SHIPPING NOTIFICATION EMAIL (SHIPROCKET DISPATCH — ADMIN ONLY) ────────
   if (isShipping) {
+    const authCheck = await verifyAdminRequest(req);
+    if (!authCheck.authorized) {
+      return res.status(401).json({
+        success: false,
+        message: authCheck.error || "Administrator privileges required for shipping notifications.",
+      });
+    }
     const shippingData = body;
     const cleanCustomerEmail = normalizeEmail(
       shippingData.email ||
@@ -219,6 +245,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ success: false, message: "Customer email is required for shipping notification." });
     }
 
+    const rate = await checkEmailRateLimit({ key: `ship_${cleanCustomerEmail}`, maxCount: 10 });
+    if (!rate.allowed) {
+      return res.status(429).json({ success: false, message: "Email rate limit exceeded. Please try again shortly." });
+    }
+
     const smtpUser = process.env.SMTP_USER;
     const smtpPass = process.env.SMTP_PASS;
 
@@ -227,12 +258,12 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, simulated: true, message: "Dev Mode: Shipping email simulated." });
     }
 
-    const orderId = shippingData.orderNumber || shippingData.orderId || shippingData.id || "N/A";
-    const customerName = shippingData.customerName || shippingData.shippingAddress?.name || "Valued Collector";
-    const courierName = shippingData.courierName || shippingData.shipping?.courierName || "Shiprocket Express Air";
-    const awbCode = shippingData.awbCode || shippingData.awbNumber || shippingData.shipping?.awbCode || "N/A";
-    const estDelivery = shippingData.estimatedDeliveryDate || shippingData.estimatedDelivery || shippingData.shipping?.estimatedDeliveryDate || "3-5 Business Days";
-    const trackingUrl = shippingData.trackingUrl || shippingData.shipping?.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`;
+    const orderId = sanitizeEmailHeader(shippingData.orderNumber || shippingData.orderId || shippingData.id || "N/A");
+    const customerName = escapeHtml(shippingData.customerName || shippingData.shippingAddress?.name || "Valued Collector");
+    const courierName = escapeHtml(shippingData.courierName || shippingData.shipping?.courierName || "Shiprocket Express Air");
+    const awbCode = sanitizeEmailHeader(shippingData.awbCode || shippingData.awbNumber || shippingData.shipping?.awbCode || "N/A");
+    const estDelivery = escapeHtml(shippingData.estimatedDeliveryDate || shippingData.estimatedDelivery || shippingData.shipping?.estimatedDeliveryDate || "3-5 Business Days");
+    const trackingUrl = escapeHtml(shippingData.trackingUrl || shippingData.shipping?.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`);
 
     const fromAddress =
       process.env.SMTP_FROM ||
@@ -318,7 +349,7 @@ export default async function handler(req, res) {
 
     try {
       await sendMailWithFallback(shippingMailOptions);
-      console.log(`[Velouraz API] Shipping notification email dispatched to ${cleanCustomerEmail} for AWB ${awbCode}`);
+      console.log(`[Velouraz API] Shipping notification email dispatched to ${maskEmail(cleanCustomerEmail)} for AWB ${awbCode}`);
       return res.status(200).json({ success: true, message: "Shipping notification email sent." });
     } catch (shipErr) {
       console.error("[Velouraz API] Failed to send shipping email:", shipErr);
@@ -326,9 +357,10 @@ export default async function handler(req, res) {
     }
   }
 
-  // ─── REPLACEMENT NOTIFICATION EMAILS ──────────────────────────────────────
+  // ─── REPLACEMENT NOTIFICATION EMAILS (AUTHENTICATED) ──────────────────────
   if (isReplacement) {
     const repData = body;
+    const subType = String(repData.subType || "SUBMITTED").toUpperCase();
     const cleanCustomerEmail = normalizeEmail(
       repData.customerEmail ||
       repData.email ||
@@ -339,6 +371,26 @@ export default async function handler(req, res) {
       return res.status(400).json({ success: false, message: "Customer email is required for replacement notification." });
     }
 
+    if (subType === "SUBMITTED") {
+      const caller = await verifyCustomerOrAdminToken(req);
+      if (!caller.authorized) {
+        return res.status(401).json({ success: false, message: caller.error || "Authentication required." });
+      }
+      if (!caller.isAdmin && caller.email !== cleanCustomerEmail) {
+        return res.status(403).json({ success: false, message: "Forbidden: Customer email mismatch." });
+      }
+    } else {
+      const adminCheck = await verifyAdminRequest(req);
+      if (!adminCheck.authorized) {
+        return res.status(401).json({ success: false, message: adminCheck.error || "Admin privileges required for replacement status emails." });
+      }
+    }
+
+    const rate = await checkEmailRateLimit({ key: `rep_${cleanCustomerEmail}`, maxCount: 10 });
+    if (!rate.allowed) {
+      return res.status(429).json({ success: false, message: "Replacement email rate limit exceeded." });
+    }
+
     const smtpUser = process.env.SMTP_USER;
     const smtpPass = process.env.SMTP_PASS;
 
@@ -347,15 +399,14 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, simulated: true, message: "Dev Mode: Replacement email simulated." });
     }
 
-    const subType = String(repData.subType || "SUBMITTED").toUpperCase();
-    const customerName = repData.customerName || "Valued Collector";
-    const orderId = repData.orderId || "N/A";
-    const requestId = repData.requestId || "N/A";
-    const courierName = repData.courierName || "Shiprocket Express";
-    const awbCode = repData.awbCode || "N/A";
-    const trackingUrl = repData.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`;
-    const reason = repData.reason || "Defect / Quality issue";
-    const remarks = repData.remarks || repData.rejectionReason || repData.inspectionRemarks || "";
+    const customerName = escapeHtml(repData.customerName || "Valued Collector");
+    const orderId = sanitizeEmailHeader(repData.orderId || "N/A");
+    const requestId = sanitizeEmailHeader(repData.requestId || "N/A");
+    const courierName = escapeHtml(repData.courierName || "Shiprocket Express");
+    const awbCode = sanitizeEmailHeader(repData.awbCode || "N/A");
+    const trackingUrl = escapeHtml(repData.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`);
+    const reason = escapeHtml(repData.reason || "Defect / Quality issue");
+    const remarks = escapeHtml(repData.remarks || repData.rejectionReason || repData.inspectionRemarks || "");
 
     let subject = `Velouraz Replacement Update - Request #${requestId}`;
     let heading = "Replacement Request Status Update";
@@ -526,7 +577,7 @@ export default async function handler(req, res) {
 
     try {
       await sendMailWithFallback(replacementMailOptions);
-      console.log(`[Velouraz API] Replacement notification email sent to ${cleanCustomerEmail} (Sub: ${subType})`);
+      console.log(`[Velouraz API] Replacement notification email sent to ${maskEmail(cleanCustomerEmail)} (Sub: ${subType})`);
       return res.status(200).json({ success: true, message: "Replacement email sent successfully." });
     } catch (repErr) {
       console.error("[Velouraz API] Failed to send replacement email:", repErr);
@@ -534,7 +585,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // ─── ORDER CONFIRMATION EMAIL ───────────────────────────────────────────────
+  // ─── ORDER CONFIRMATION EMAIL (AUTHENTICATED OR VERIFIED ORDER DEDUP) ────
   const orderData = body;
   const customerEmail =
     normalizeEmail(orderData.email) ||
@@ -546,12 +597,85 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Customer email address is required." });
   }
 
+  const orderLookupId = sanitizeEmailHeader(orderData.id || orderData.orderId || orderData.orderNumber || "");
+  const callerAuth = await verifyCustomerOrAdminToken(req);
+
+  let verifiedOrderRecord = null;
+  if (orderLookupId) {
+    try {
+      const directSnap = await getDoc(doc(db, "orders", orderLookupId));
+      if (directSnap.exists()) {
+        verifiedOrderRecord = { id: directSnap.id, ...directSnap.data() };
+      } else {
+        const ordSnap = await getDocs(
+          query(collection(db, "orders"), where("orderNumber", "==", orderLookupId))
+        );
+        if (!ordSnap.empty) {
+          verifiedOrderRecord = { id: ordSnap.docs[0].id, ...ordSnap.docs[0].data() };
+        }
+      }
+    } catch {
+      verifiedOrderRecord = null;
+    }
+  }
+
+  if (callerAuth.authorized) {
+    if (!callerAuth.isAdmin && callerAuth.email && callerAuth.email !== customerEmail) {
+      return res.status(403).json({ success: false, message: "Forbidden: Email recipient does not match authenticated account." });
+    }
+  } else {
+    // Guest checkout fallback: verify authoritative persisted order & confirmed payment status
+    if (!orderLookupId || !verifiedOrderRecord) {
+      return res.status(403).json({ success: false, message: "Unverified order recipient rejected." });
+    }
+    const em = normalizeEmail(verifiedOrderRecord.email || verifiedOrderRecord.shippingAddress?.email);
+    if (em !== customerEmail) {
+      return res.status(403).json({ success: false, message: "Unverified order recipient rejected." });
+    }
+    const vPayStatus = String(verifiedOrderRecord.paymentStatus || "").toUpperCase();
+    const vPayMethod = String(verifiedOrderRecord.paymentMethod || "").toUpperCase();
+    if (vPayStatus !== "PAID" && vPayMethod !== "COD") {
+      return res.status(409).json({
+        success: false,
+        message: "Order payment is still pending verification. Confirmation email deferred until payment settles.",
+      });
+    }
+  }
+
+  const rate = await checkEmailRateLimit({ key: `order_${customerEmail}`, maxCount: 6 });
+  if (!rate.allowed) {
+    return res.status(429).json({ success: false, message: "Order email rate limit exceeded." });
+  }
+
+  const canonicalLogKey = String(verifiedOrderRecord?.orderNumber || orderLookupId || "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_");
+  const orderEmailLogRef = canonicalLogKey
+    ? doc(db, "notificationLogs", `order_email_${canonicalLogKey}`)
+    : null;
+
+  if (orderEmailLogRef) {
+    try {
+      const claimed = await runTransaction(db, async (tx) => {
+        const existing = await tx.get(orderEmailLogRef);
+        const d = existing.exists() ? existing.data() : null;
+        if (d && (d.sent === true || d.status === "SENDING")) return false;
+        tx.set(orderEmailLogRef, { eventType: "order_confirmation", orderId: orderLookupId, status: "SENDING", sent: false, attempts: Number(d?.attempts || 0) + 1, claimedAt: new Date().toISOString() }, { merge: true });
+        return true;
+      });
+      if (!claimed) {
+        return res.status(200).json({ success: true, deduplicated: true, message: "Order confirmation email already sent." });
+      }
+    } catch {
+      // allow if lock unavailable
+    }
+  }
+
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   const adminEmail = process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || smtpUser || "admin@velouraz.com";
 
   if (!smtpUser || !smtpPass) {
-    console.warn(`[DEV MODE] SMTP not configured in .env. Simulated order email for Order #${orderData.id || orderData.orderId}`);
+    console.warn(`[DEV MODE] SMTP not configured in .env. Simulated order email for Order #${orderLookupId}`);
     return res.status(200).json({
       success: true,
       simulated: true,
@@ -559,8 +683,8 @@ export default async function handler(req, res) {
     });
   }
 
-  const orderId = orderData.id || orderData.orderId || "VEL-" + Math.floor(100000 + Math.random() * 900000);
-  const customerName = orderData.customerName || orderData.shippingAddress?.name || "Valued Customer";
+  const orderId = orderLookupId || "VEL-" + Math.floor(100000 + Math.random() * 900000);
+  const customerName = escapeHtml(orderData.customerName || orderData.shippingAddress?.name || "Valued Customer");
   const orderDateFormatted = new Date(orderData.orderDate || Date.now()).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -716,10 +840,24 @@ export default async function handler(req, res) {
       sendMailWithFallback(customerMailOptions),
       sendMailWithFallback(adminMailOptions),
     ]);
+    const custDelivered = results[0]?.status === "fulfilled";
     const successCount = results.filter((r) => r.status === "fulfilled").length;
+    if (orderEmailLogRef) {
+      await setDoc(
+        orderEmailLogRef,
+        { status: custDelivered ? "SENT" : "FAILED", sent: custDelivered, recipientEmail: maskEmail(customerEmail), sentAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    if (!custDelivered) {
+      return res.status(502).json({ success: false, message: results[0]?.reason?.message || "Order email delivery failed; safe to retry." });
+    }
     console.log(`[Velouraz API] Order confirmation emails sent for Order #${orderId} (${successCount}/2 delivered)`);
     return res.status(200).json({ success: true, message: "Order emails sent successfully." });
   } catch (error) {
+    if (orderEmailLogRef) {
+      await setDoc(orderEmailLogRef, { status: "FAILED", sent: false, error: error?.message || "Failed" }, { merge: true }).catch(() => {});
+    }
     console.error("[Velouraz API] Failed to send order confirmation emails:", error);
     return res.status(500).json({ error: error.message || "Failed to send order emails." });
   }

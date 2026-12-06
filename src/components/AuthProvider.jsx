@@ -241,6 +241,7 @@ const AuthProvider = ({ children }) => {
   const logout = () => {
     setUser(null);
     localStorage.removeItem("velouraz_user");
+    localStorage.removeItem("velouraz_session_token");
     auth.signOut().catch(() => {});
   };
 
