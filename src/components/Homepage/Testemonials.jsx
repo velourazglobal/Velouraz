@@ -14,15 +14,7 @@ import 'swiper/css/autoplay';
 const SERIF = "'Cormorant Garamond', Georgia, serif";
 
 const defaultReviews = [
-  {
-    id: 'rev-1',
-    name: "Ananya Sharma",
-    location: "Mumbai, India",
-    title: "Verified Buyer",
-    date: "14 may 2026",
-    quote: "The Kundan Choker exceeded all my expectations. The craftsmanship is divine and the atelier packaging felt like receiving a royal gift.",
-    rating: 5
-  },
+ 
   {
     id: 'rev-2',
     name: "Rohan Kapoor",

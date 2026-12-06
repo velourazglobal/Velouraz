@@ -7,23 +7,23 @@ import OptimizedImage from '../common/OptimizedImage';
 const PILLARS = [
   {
     icon: <Compass className="w-5 h-5 text-[#B89355]" />,
-    title: "Global Cultural Curation",
-    description: "Bridging artisan traditions from Paris, Kyoto, Seoul, and Istanbul with royal Indian craftsmanship."
+    title: "Globally Curated, Personally Selected",
+    description: "Discover distinctive jewellery inspired by cultures across the world, personally selected by our founders for its beauty, individuality and craftsmanship."
   },
   {
     icon: <Gem className="w-5 h-5 text-[#B89355]" />,
-    title: "The Velouraz Standard",
-    description: "Fine 925 sterling silver, 18K/22K micron gold plating, and resilient anti-tarnish protective coatings."
-  },
-  {
-    icon: <Heart className="w-5 h-5 text-[#B89355]" />,
-    title: "Quiet, Felt Luxury",
-    description: "Jewellery created for the discerning woman — opulent yet lightweight, made to be lived in every day."
+    title: "Quality You Can Trust",
+    description: "From 925 sterling silver and genuine pearls to Japanese Miyuki beads, we believe in thoughtfully selected materials and transparent product details."
   },
   {
     icon: <ShieldCheck className="w-5 h-5 text-[#B89355]" />,
-    title: "Artisan Provenance",
-    description: "Each heirloom creation arrives in elegant packaging with verified authenticity."
+    title: "Our Promise to You",
+    description: "Honest product descriptions, careful quality checks, thoughtful packaging and personal customer support — because your trust matters to us."
+  },
+  {
+    icon: <Heart className="w-5 h-5 text-[#B89355]" />,
+    title: "Everyday Luxury",
+    description: "Elegant, wearable and distinctive jewellery that complements your individuality, from everyday moments to special occasions."
   }
 ];
 
@@ -70,13 +70,16 @@ const AboutSection = () => {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
 
-              {/* Floating Quote Card */}
-              <div className="absolute bottom-6 left-6 right-6 p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#E8DFC8] shadow-lg">
-                <p className="font-serif italic text-sm sm:text-base text-[#2A2623] leading-relaxed">
-                  "Jewellery should not merely ornament — it should carry the soul of distant places and the warmth of real friendship."
+              {/* Floating Note From Our Founders Card */}
+              <div className="absolute bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 sm:right-6 p-4 sm:p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#E8DFC8] shadow-lg space-y-2">
+                <p className="text-[10px] sm:text-[11px] font-sans uppercase tracking-[0.2em] text-[#B89355] font-bold">
+                  A NOTE FROM OUR FOUNDERS
                 </p>
-                <p className="text-[11px] font-sans uppercase tracking-[0.2em] text-[#B89355] font-bold mt-2">
-                  — Zahabiya & Alifiya, Founders
+                <p className="font-serif italic text-xs sm:text-sm text-[#2A2623] leading-relaxed">
+                  “Across borders, cultures and craftsmanship, we seek jewellery that tells a story. Every piece at Velouraz is thoughtfully discovered, personally selected and chosen with the same care as if it were for ourselves. To us, luxury is not just about what you wear, but the confidence, individuality and trust it inspires.”
+                </p>
+                <p className="text-[11px] font-sans uppercase tracking-[0.18em] text-[#B89355] font-bold pt-0.5">
+                  — ZAHABIYA &amp; ALIFIYA, <span className="font-serif italic normal-case tracking-normal text-[#7B6D63] font-medium">Co-founders, Velouraz</span>
                 </p>
               </div>
             </div>
@@ -97,15 +100,6 @@ const AboutSection = () => {
             transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-7 space-y-6"
           >
-            <div className="space-y-4">
-              <p className="font-serif text-xl sm:text-2xl text-[#2A2623] leading-relaxed font-light">
-                Velouraz began with two lifelong friends traversing historic bazaars, European ateliers, and ancient temple jewellery workshops.
-              </p>
-              <p className="text-sm sm:text-base text-[#6B5E52] leading-relaxed font-sans font-normal">
-                Frustrated by mass-produced accessories and fleeting fast-fashion, founders Zahabiya Kalabhai and Alifiya Bohra envisioned a boutique house where every silhouette reflects cultural provenance, heirloom durability, and accessible everyday luxury.
-              </p>
-            </div>
-
             {/* Pillars Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               {PILLARS.map((p, idx) => (

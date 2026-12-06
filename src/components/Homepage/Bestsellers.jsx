@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
-import { Loader2, Heart, ChevronLeft, ChevronRight, Globe, ShoppingBag } from 'lucide-react';
+import { Loader2, Heart, ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
 import { collection, query, orderBy, getDocs, limit } from 'firebase/firestore';
 import { db } from '../Firebase';
 import { useStore } from '../../hooks/useStore';
@@ -195,8 +195,6 @@ const BestSellers = () => {
                 const inCart = isInCart ? isInCart(product.id) : false;
                 const isSoldOut = product.stock <= 0 || product.badge === 'SOLD OUT';
                 const badgeLabel = isSoldOut ? 'SOLD OUT' : (product.badge || 'BESTSELLER');
-                const countryList = ['ITALY', 'SRI LANKA', 'TURKEY', 'UAE', 'BRAZIL'];
-                const country = product.country || countryList[index % countryList.length];
                 const isCartLoading = cartLoadings[product.id];
 
                 return (
@@ -228,14 +226,6 @@ const BestSellers = () => {
                           >
                             {badgeLabel}
                           </span>
-                        </div>
-
-                        {/* Country Tag */}
-                        <div className="absolute bottom-3 left-3 z-10 group-hover:opacity-0 transition-opacity duration-300">
-                          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs border border-[#E5DBCC] text-[14px] font-bold text-[#8C6D37] tracking-wider uppercase shadow-xs">
-                            <Globe size={11} className="text-[#8C6D37]" />
-                            <span>{country}</span>
-                          </div>
                         </div>
 
                         {/* Wishlist Button */}
