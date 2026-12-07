@@ -54,6 +54,7 @@ export const createProduct = async (values, { status, visibility, images = [] } 
     sku: values.sku?.trim(),
     price: Number(values.price || 0),
     original_price: Number(values.original_price || 0),
+    costPrice: values.costPrice !== undefined && values.costPrice !== "" && values.costPrice !== null ? Number(values.costPrice) : null,
     stock,
     stock_status: stock <= 0 ? "Out of Stock" : "In Stock",
     status: productStatus,

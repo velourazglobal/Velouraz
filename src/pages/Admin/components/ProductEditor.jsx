@@ -23,7 +23,7 @@ const TAG_SUGGESTIONS = [
   "Lightweight", "Anti Tarnish", "Hypoallergenic", "Handcrafted",
   "Bridal", "Daily Wear", "Wedding", "Festival", "Gift", "India Silver", "India Luxe"
 ];
-const DEFAULTS = { status: "Published", country: "", category: "", stock: 1, visibility: "Public" };
+const DEFAULTS = { status: "Published", country: "", category: "", stock: 1, visibility: "Public", costPrice: "" };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const inp = "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition-all focus:border-[#941232] focus:ring-2 focus:ring-[#941232]/10 placeholder:text-slate-400";
@@ -285,7 +285,11 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
   }, []);
 
   useEffect(() => {
-    reset({ ...DEFAULTS, ...(product || {}) });
+    reset({
+      ...DEFAULTS,
+      ...(product || {}),
+      costPrice: product?.costPrice ?? product?.cost_price ?? "",
+    });
     setMedia(
       (product?.images || []).map((url, i) => ({
         id: `saved-${i}-${url}`,
@@ -420,6 +424,7 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
         productType: values.productType || "",
         price: Number(values.price),
         original_price: Number(values.original_price || 0),
+        costPrice: values.costPrice !== "" && values.costPrice !== null && values.costPrice !== undefined ? Number(values.costPrice) : null,
         discountPercentage: Number(values.discountPercentage || 0),
         stock: Number(values.stock || 0),
         stock_status: Number(values.stock || 0) <= 0 ? "Out of Stock" : "In Stock",
@@ -456,6 +461,8 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
 
   const originalPrice = Number(watch("original_price") || 0);
   const sellingPrice = Number(watch("price") || 0);
+  const costPriceVal = watch("costPrice");
+  const costPriceNum = costPriceVal !== "" && costPriceVal !== null && costPriceVal !== undefined ? Number(costPriceVal) : null;
   const statusWatch = watch("status");
   const discountPct = Number(watch("discountPercentage") || 0) || (originalPrice > 0 && sellingPrice > 0
     ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
@@ -656,7 +663,7 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
               <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
                 <span className="text-base">₹</span> Pricing
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label className={label}>Original Price (MRP)</label>
                   <div className="relative">
@@ -684,11 +691,37 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
                   </div>
                   {errors.price && <p className="mt-1 text-base text-red-600 font-medium">{errors.price.message}</p>}
                 </div>
+                <div>
+                  <label className={label}>
+                    Cost Price <span className="text-[11px] font-medium normal-case tracking-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">₹</span>
+                    <input
+                      type="number" min="0" step="any"
+                      {...register("costPrice")}
+                      className={`${inp} pl-7`}
+                      placeholder="Optional"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">Admin &amp; Super Admin only</p>
+                </div>
               </div>
-              {discountPct > 0 && (
-                <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-1.5">
-                  <Check size={13} className="text-emerald-600" />
-                  <span className="text-base font-bold text-emerald-700">{discountPct}% discount applied</span>
+              {(discountPct > 0 || (costPriceNum !== null && !isNaN(costPriceNum) && sellingPrice > 0)) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {discountPct > 0 && (
+                    <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-1.5">
+                      <Check size={13} className="text-emerald-600" />
+                      <span className="text-base font-bold text-emerald-700">{discountPct}% discount applied</span>
+                    </div>
+                  )}
+                  {costPriceNum !== null && !isNaN(costPriceNum) && costPriceNum >= 0 && sellingPrice > 0 && (
+                    <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200/70 px-3 py-1.5">
+                      <span className="text-sm font-bold text-amber-800">
+                        Est. Margin: ₹{(sellingPrice - costPriceNum).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -711,11 +744,10 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
               </div>
 
               {/* New Arrival Toggle */}
-              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${
-                isNewArrival
-                  ? "border-purple-300 bg-purple-50/70 shadow-xs"
-                  : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
-              }`}>
+              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${isNewArrival
+                ? "border-purple-300 bg-purple-50/70 shadow-xs"
+                : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
+                }`}>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-purple-950 uppercase tracking-wide">✨ New Arrival</span>
@@ -738,11 +770,10 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
               </label>
 
               {/* Best Seller Toggle */}
-              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${
-                isBestseller
-                  ? "border-amber-300 bg-amber-50/70 shadow-xs"
-                  : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
-              }`}>
+              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${isBestseller
+                ? "border-amber-300 bg-amber-50/70 shadow-xs"
+                : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
+                }`}>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-amber-950 uppercase tracking-wide">⭐ Best Seller</span>
@@ -765,11 +796,10 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
               </label>
 
               {/* Featured toggle */}
-              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${
-                watch("featuredProduct")
-                  ? "border-rose-300 bg-rose-50/70 shadow-xs"
-                  : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
-              }`}>
+              <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition-all ${watch("featuredProduct")
+                ? "border-rose-300 bg-rose-50/70 shadow-xs"
+                : "border-slate-100 bg-slate-50/80 hover:border-slate-200"
+                }`}>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-rose-950 uppercase tracking-wide">🔥 Featured Product</span>

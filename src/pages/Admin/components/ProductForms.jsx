@@ -26,6 +26,7 @@ export const ProductForm = ({ onSuccess }) => {
       size_weight: "",
       original_price: 0,
       price: 0,
+      costPrice: "",
       rating: 0,
       stock_status: "In Stock",
       stock: 0,
@@ -75,6 +76,7 @@ export const ProductForm = ({ onSuccess }) => {
         size_weight: values.size_weight,
         original_price: Number(values.original_price) || 0,
         price: Number(values.price) || 0,
+        costPrice: values.costPrice !== "" && values.costPrice !== null && values.costPrice !== undefined ? Number(values.costPrice) : null,
         rating: Number(values.rating) || 0,
         stock_status: values.stock <= 0 ? "Out of Stock" : values.stock_status,
         stock: Number(values.stock) || 0,
@@ -151,6 +153,17 @@ export const ProductForm = ({ onSuccess }) => {
           />
         </div>
         <div className="space-y-1">
+          <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Cost Price (₹) (Optional - Admin Only)</label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
+            placeholder="Optional"
+            {...register("costPrice")}
+          />
+        </div>
+        <div className="space-y-1">
           <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Material</label>
           <input
             className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
@@ -158,15 +171,15 @@ export const ProductForm = ({ onSuccess }) => {
             {...register("material")}
           />
           <div className="space-y-1">
-          <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Stock Quantity</label>
-          <input
-            type="number"
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
-            placeholder="0"
-            {...register("stock")}
-          />
+            <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Stock Quantity</label>
+            <input
+              type="number"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
+              placeholder="0"
+              {...register("stock")}
+            />
+          </div>
         </div>
-      </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -216,11 +229,10 @@ export const ProductForm = ({ onSuccess }) => {
                 type="button"
                 key={tag.id}
                 onClick={() => toggleTag(tag.name)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
-                  checked
-                    ? "bg-[#811331] text-white border-[#811331] shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-[#811331]"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${checked
+                  ? "bg-[#811331] text-white border-[#811331] shadow-xs"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-[#811331]"
+                  }`}
               >
                 <div className={`w-4 h-4 rounded flex items-center justify-center transition-all ${checked ? "bg-white text-[#811331]" : "border border-slate-300 bg-slate-50"}`}>
                   {checked && <Check size={12} strokeWidth={3} />}
@@ -326,6 +338,7 @@ export const EditProductForm = ({ product, onSuccess }) => {
       description: product?.description || "",
       original_price: product?.original_price || 0,
       price: product?.price || 0,
+      costPrice: product?.costPrice ?? product?.cost_price ?? "",
       stock: product?.stock || 0,
       material: product?.material || "",
     },
@@ -352,6 +365,7 @@ export const EditProductForm = ({ product, onSuccess }) => {
         description: product.description || "",
         original_price: product.original_price || 0,
         price: product.price || 0,
+        costPrice: product.costPrice ?? product.cost_price ?? "",
         stock: product.stock || 0,
         material: product.material || "",
       });
@@ -385,6 +399,7 @@ export const EditProductForm = ({ product, onSuccess }) => {
         description: values.description,
         original_price: Number(values.original_price) || 0,
         price: Number(values.price) || 0,
+        costPrice: values.costPrice !== "" && values.costPrice !== null && values.costPrice !== undefined ? Number(values.costPrice) : null,
         stock: Number(values.stock) || 0,
         stock_status: values.stock <= 0 ? "Out of Stock" : "In Stock",
         material: values.material,
@@ -459,6 +474,17 @@ export const EditProductForm = ({ product, onSuccess }) => {
           />
         </div>
         <div className="space-y-1">
+          <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Cost Price (₹) (Optional - Admin Only)</label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
+            placeholder="Optional"
+            {...register("costPrice")}
+          />
+        </div>
+        <div className="space-y-1">
           <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Material</label>
           <input
             className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
@@ -466,15 +492,15 @@ export const EditProductForm = ({ product, onSuccess }) => {
             {...register("material")}
           />
           <div className="space-y-1">
-          <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Stock Quantity</label>
-          <input
-            type="number"
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
-            placeholder="0"
-            {...register("stock")}
-          />
+            <label className="text-base font-semibold text-slate-700 uppercase tracking-wider">Stock Quantity</label>
+            <input
+              type="number"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#811331] focus:ring-1 focus:ring-[#811331] outline-none transition-all text-sm"
+              placeholder="0"
+              {...register("stock")}
+            />
+          </div>
         </div>
-      </div>
       </div>
 
       {/* Checkmark Product Tags Selection (Multiple) */}
@@ -495,11 +521,10 @@ export const EditProductForm = ({ product, onSuccess }) => {
                 type="button"
                 key={tag.id}
                 onClick={() => toggleTag(tag.name)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
-                  checked
-                    ? "bg-[#811331] text-white border-[#811331] shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-[#811331]"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${checked
+                  ? "bg-[#811331] text-white border-[#811331] shadow-xs"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-[#811331]"
+                  }`}
               >
                 <div className={`w-4 h-4 rounded flex items-center justify-center transition-all ${checked ? "bg-white text-[#811331]" : "border border-slate-300 bg-slate-50"}`}>
                   {checked && <Check size={12} strokeWidth={3} />}

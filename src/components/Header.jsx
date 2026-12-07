@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search, Menu, X, ShoppingBag, Heart, User,
-  ChevronDown, ArrowRight, Loader2, Globe2, Sparkles, Tag, ChevronLeft, ChevronRight
+  ChevronDown, ArrowLeft, ArrowRight, Loader2, Globe2, Sparkles, Tag, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
@@ -116,6 +116,7 @@ const LuxuryHeader = () => {
   ]);
   const [annIndex, setAnnIndex] = useState(0);
   const [dbCountries, setDbCountries] = useState([]);
+  const [adminCategories, setAdminCategories] = useState([]);
   const [headerWorldEdits, setHeaderWorldEdits] = useState(DEFAULT_HEADER_WORLD_EDITS);
 
   // Search State
@@ -140,6 +141,27 @@ const LuxuryHeader = () => {
       })
       .catch((err) => console.error("Error fetching countries:", err));
 
+    // Listen to real-time categories uploaded from Admin Panel
+    const unsubCategories = onSnapshot(collection(db, "categories"), (snap) => {
+      const seen = new Set();
+      const list = [];
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        const name = (data?.name || "").trim();
+        if (!name || data.status === "Draft" || data.status === "Trash") return;
+        const key = name.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        list.push({
+          id: d.id,
+          name,
+          image: data.image || "",
+          description: data.description || "",
+        });
+      });
+      setAdminCategories(list);
+    }, (err) => console.error("Error fetching categories:", err));
+
     // Listen to real-time header_world_edits Firestore collection
     const unsubEdits = onSnapshot(collection(db, "header_world_edits"), (snap) => {
       if (!snap.empty) {
@@ -151,7 +173,11 @@ const LuxuryHeader = () => {
       }
     }, (err) => console.error("Error fetching header_world_edits:", err));
 
-    return () => unsubEdits();
+    return () => {
+      unsubAnn();
+      unsubCategories();
+      unsubEdits();
+    };
   }, []);
 
 
@@ -185,12 +211,20 @@ const LuxuryHeader = () => {
   const navLinks = [
     { name: 'New Arrivals', href: '/shop?filter=new' },
     { name: 'Best Sellers', href: '/shop?filter=bestsellers' },
+    { name: 'Categories', href: '/shop', hasDropdown: true, dropdownType: 'categories' },
     { name: 'Gallery', href: '/gallery' },
-    { name: 'Blogs', href: '/blog' },
     { name: 'Our Story', href: '/about' },
     { name: 'Contact Us', href: '/contact' },
-    { name: 'World Edit', href: '/world-edit', hasDropdown: true },
+    { name: 'World Edit', href: '/world-edit', hasDropdown: true, dropdownType: 'world-edit' },
   ];
+
+  const handleBackClick = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
+    }
+  };
 
   useEffect(() => {
     if (!isTransparentRoute) {
@@ -263,8 +297,8 @@ const LuxuryHeader = () => {
           className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 flex items-center justify-between"
           style={{ height: scrolled ? '60px' : '72px', transition: 'height 0.3s ease' }}
         >
-          {/* Left: Mobile Menu & Icon-only Search */}
-          <div className="flex items-center gap-1 sm:gap-3 flex-1">
+          {/* Left: Back Button (Non-Home), Mobile Menu & Icon-only Search */}
+          <div className="flex items-center gap-1 sm:gap-2.5 flex-1">
             <button
               onClick={() => setMobileOpen(true)}
               className="lg:hidden p-1.5 sm:p-2 rounded-full hover:bg-black/5 transition-all"
@@ -273,6 +307,24 @@ const LuxuryHeader = () => {
             >
               <Menu className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px]" />
             </button>
+
+            {location.pathname !== '/' && (
+              <button
+                type="button"
+                onClick={handleBackClick}
+                aria-label="Go back"
+                title="Go back"
+                className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-full border transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer text-[11px] sm:text-xs font-semibold tracking-wider uppercase shrink-0"
+                style={{
+                  color: textColor,
+                  borderColor: scrolled ? 'rgba(200, 169, 122, 0.45)' : 'rgba(255, 255, 255, 0.35)',
+                  backgroundColor: scrolled ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C8A97A]" />
+                <span className="hidden sm:inline">Back</span>
+              </button>
+            )}
 
             {/* Search Icon Only (Desktop & Mobile) */}
             <button
@@ -363,9 +415,18 @@ const LuxuryHeader = () => {
         )}
       </AnimatePresence>
 
+      {/* Category Mega Menu */}
+      <AnimatePresence>
+        {megaMenu && navLinks.find(l => l.name === megaMenu)?.dropdownType === 'categories' && (
+          <div onMouseEnter={() => setMegaMenu('Categories')} onMouseLeave={() => setMegaMenu(null)}>
+            <CategoryDropdownPanel categories={adminCategories} onClose={() => setMegaMenu(null)} />
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* World Edit Mega Menu */}
       <AnimatePresence>
-        {megaMenu && navLinks.find(l => l.name === megaMenu)?.hasDropdown && (
+        {megaMenu && navLinks.find(l => l.name === megaMenu)?.dropdownType === 'world-edit' && (
           <div onMouseEnter={() => setMegaMenu(megaMenu)} onMouseLeave={() => setMegaMenu(null)}>
             <WorldEditDropdownPanel items={headerWorldEdits} onClose={() => setMegaMenu(null)} />
           </div>
@@ -428,7 +489,51 @@ const LuxuryHeader = () => {
                       <Link to={link.href} onClick={() => setMobileOpen(false)} className="text-xl text-white font-light" style={{ fontFamily: NAV_SERIF }}>{link.name}</Link>
                       {link.hasDropdown && <ChevronDown size={18} style={{ color: GOLD, transform: mobileExpanded === link.name ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />}
                     </div>
-                    {link.hasDropdown && mobileExpanded === link.name && (
+                    {link.hasDropdown && mobileExpanded === link.name && link.dropdownType === 'categories' && (
+                      <div className="mb-5 rounded-2xl p-4 bg-[#140D1C] border border-[#C8A97A]/25 space-y-3 shadow-lg">
+                        <div className="flex items-center justify-between border-b border-[#C8A97A]/20 pb-2.5">
+                          <span className="text-[13px] uppercase font-bold tracking-[0.2em] text-[#C8A97A]">Categories</span>
+                          <Link to="/shop" onClick={() => setMobileOpen(false)} className="text-[12px] font-bold uppercase tracking-wider text-[#F0D5A8] hover:text-white flex items-center gap-1">
+                            View All <ArrowRight size={10} />
+                          </Link>
+                        </div>
+
+                        {adminCategories.length > 0 ? (
+                          <div className="flex flex-col gap-2">
+                            {adminCategories.map((cat) => (
+                              <Link
+                                key={cat.id || cat.name}
+                                to={`/shop?category=${encodeURIComponent(cat.name)}`}
+                                onClick={() => setMobileOpen(false)}
+                                className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 hover:border-[#C8A97A]/40 hover:bg-[#C8A97A]/10 transition-all group text-decoration-none"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  {cat.image ? (
+                                    <img
+                                      src={getThumbnailUrl(cat.image, 80)}
+                                      alt={cat.name}
+                                      className="w-8 h-8 rounded-lg object-cover border border-[#C8A97A]/30 shrink-0"
+                                      onError={(e) => handleImageError(e, cat.image)}
+                                    />
+                                  ) : (
+                                    <span className="w-8 h-8 rounded-lg bg-[#C8A97A]/15 border border-[#C8A97A]/30 flex items-center justify-center shrink-0">
+                                      <Tag size={14} className="text-[#C8A97A]" />
+                                    </span>
+                                  )}
+                                  <span className="text-sm font-medium text-white group-hover:text-[#F0D5A8] transition-colors truncate" style={{ fontFamily: NAV_SERIF }}>
+                                    {cat.name}
+                                  </span>
+                                </div>
+                                <ArrowRight size={12} className="text-[#C8A97A] group-hover:translate-x-1 transition-transform shrink-0" />
+                              </Link>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-white/60 py-2 text-center">No categories uploaded yet.</p>
+                        )}
+                      </div>
+                    )}
+                    {link.hasDropdown && mobileExpanded === link.name && link.dropdownType === 'world-edit' && (
                       <div className="mb-5 rounded-2xl p-4 bg-[#140D1C] border border-[#C8A97A]/25 space-y-3.5 shadow-lg">
                         <div className="flex items-center justify-between border-b border-[#C8A97A]/20 pb-2.5">
                           <span className="text-[14px] uppercase font-bold tracking-[0.2em] text-[#C8A97A]">Featured World Edits</span>
@@ -803,6 +908,80 @@ const SearchOverlayModal = ({ onClose }) => {
         </div>
       </motion.div>
     </div>
+  );
+};
+
+const CategoryDropdownPanel = ({ categories = [], onClose }) => {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="fixed left-0 right-0 z-[200] bg-[#0A070D] border-t border-[#C8A97A] border-b border-[#C8A97A]/20 shadow-[0_30px_80px_rgba(0,0,0,0.9)] overflow-hidden"
+      style={{ top: 'var(--header-height, 148px)' }}
+    >
+      {/* Top Banner Bar */}
+      <div className="border-b border-[#C8A97A]/20 bg-[#0F0B14] px-8 py-2.5 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-[14px] tracking-[0.22em] font-semibold text-[#C8A97A] uppercase">
+          <Tag size={13} className="text-[#C8A97A]" />
+          <span>Shop By Category • Curated Velouraz Collections</span>
+        </div>
+
+        <Link
+          to="/shop"
+          onClick={onClose}
+          className="flex items-center gap-1.5 text-[14px] font-bold tracking-[0.2em] uppercase text-[#F0D5A8] hover:text-white transition-colors"
+        >
+          <span>View All Jewellery</span>
+          <ArrowRight size={12} />
+        </Link>
+      </div>
+
+      {/* Categories Grid */}
+      <div className="max-w-[1440px] mx-auto px-8 py-6">
+        {categories.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 max-h-[60vh] overflow-y-auto pr-1">
+            {categories.map((cat) => (
+              <Link
+                key={cat.id || cat.name}
+                to={`/shop?category=${encodeURIComponent(cat.name)}`}
+                onClick={onClose}
+                className="group flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.04] border border-[#C8A97A]/20 hover:border-[#C8A97A] hover:bg-[#C8A97A]/10 transition-all duration-200 text-decoration-none"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {cat.image ? (
+                    <img
+                      src={getThumbnailUrl(cat.image, 120)}
+                      alt={cat.name}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => handleImageError(e, cat.image)}
+                      className="w-11 h-11 rounded-lg object-cover border border-[#C8A97A]/30 shrink-0 group-hover:scale-105 transition-transform duration-300"
+                    />
+                  ) : (
+                    <span className="w-11 h-11 rounded-lg bg-[#1A0829] border border-[#C8A97A]/30 flex items-center justify-center shrink-0">
+                      <Sparkles size={16} className="text-[#C8A97A]" />
+                    </span>
+                  )}
+                  <span
+                    className="text-base font-medium text-white group-hover:text-[#F0D5A8] transition-colors truncate"
+                    style={{ fontFamily: NAV_SERIF }}
+                  >
+                    {cat.name}
+                  </span>
+                </div>
+                <ArrowRight size={14} className="text-[#C8A97A] opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="py-8 text-center">
+            <p className="text-sm text-[#C5B39A] font-serif">No categories found. Browse our complete boutique in Shop.</p>
+          </div>
+        )}
+      </div>
+    </motion.div>
   );
 };
 

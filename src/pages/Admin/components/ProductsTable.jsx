@@ -132,10 +132,10 @@ const QuickStockEditor = ({ productId, currentStock }) => {
           }
         }}
         className={`w-14 px-1.5 py-1 text-center text-sm font-bold border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#811331]/30 transition-all ${val > 10
-            ? "border-emerald-200 text-emerald-700 bg-emerald-50/40"
-            : val > 0
-              ? "border-amber-200 text-amber-700 bg-amber-50/40"
-              : "border-red-200 text-red-700 bg-red-50/50"
+          ? "border-emerald-200 text-emerald-700 bg-emerald-50/40"
+          : val > 0
+            ? "border-amber-200 text-amber-700 bg-amber-50/40"
+            : "border-red-200 text-red-700 bg-red-50/50"
           }`}
       />
       <button
@@ -466,8 +466,8 @@ const ProductsTable = ({
               <button
                 onClick={() => handleSetViewMode("active")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-base font-bold transition-all ${viewMode === "active"
-                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                    : "text-slate-500 hover:text-slate-700"
+                  ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                  : "text-slate-500 hover:text-slate-700"
                   }`}
               >
                 <Package size={13} />
@@ -476,8 +476,8 @@ const ProductsTable = ({
               <button
                 onClick={() => handleSetViewMode("trash")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-base font-bold transition-all relative ${viewMode === "trash"
-                    ? "bg-white text-red-600 shadow-sm border border-red-100"
-                    : "text-slate-500 hover:text-red-500"
+                  ? "bg-white text-red-600 shadow-sm border border-red-100"
+                  : "text-slate-500 hover:text-red-500"
                   }`}
               >
                 <Trash2 size={13} />
@@ -587,11 +587,10 @@ const ProductsTable = ({
                 setCollectionFilter("all");
                 updateParam("collection", "all");
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                collectionFilter === "all"
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${collectionFilter === "all"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+                }`}
             >
               All Products ({currentList.length})
             </button>
@@ -601,11 +600,10 @@ const ProductsTable = ({
                 setCollectionFilter("new_arrivals");
                 updateParam("collection", "new_arrivals");
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                collectionFilter === "new_arrivals"
-                  ? "bg-purple-700 text-white shadow-xs"
-                  : "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${collectionFilter === "new_arrivals"
+                ? "bg-purple-700 text-white shadow-xs"
+                : "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
+                }`}
             >
               <span>✨</span> New Arrivals ({newArrivalsCount})
             </button>
@@ -615,11 +613,10 @@ const ProductsTable = ({
                 setCollectionFilter("best_sellers");
                 updateParam("collection", "best_sellers");
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                collectionFilter === "best_sellers"
-                  ? "bg-amber-600 text-white shadow-xs"
-                  : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${collectionFilter === "best_sellers"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
+                }`}
             >
               <span>⭐</span> Best Sellers ({bestsellersCount})
             </button>
@@ -630,11 +627,10 @@ const ProductsTable = ({
                   setCollectionFilter("featured");
                   updateParam("collection", "featured");
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                  collectionFilter === "featured"
-                    ? "bg-rose-700 text-white shadow-xs"
-                    : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${collectionFilter === "featured"
+                  ? "bg-rose-700 text-white shadow-xs"
+                  : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
+                  }`}
               >
                 <span>🔥</span> Featured ({featuredCount})
               </button>
@@ -695,11 +691,10 @@ const ProductsTable = ({
               setCollectionFilter(val);
               updateParam("collection", val);
             }}
-            className={`rounded-lg border px-3 py-2 text-base font-medium outline-none cursor-pointer transition-all ${
-              collectionFilter !== "all"
-                ? "border-[#811331] bg-[#811331]/5 text-[#811331] font-bold"
-                : "border-slate-200 bg-white text-slate-600"
-            }`}
+            className={`rounded-lg border px-3 py-2 text-base font-medium outline-none cursor-pointer transition-all ${collectionFilter !== "all"
+              ? "border-[#811331] bg-[#811331]/5 text-[#811331] font-bold"
+              : "border-slate-200 bg-white text-slate-600"
+              }`}
           >
             <option value="all">All Badges & Collections</option>
             <option value="new_arrivals">✨ New Arrivals ({newArrivalsCount})</option>
@@ -761,6 +756,7 @@ const ProductsTable = ({
                 <th className="px-5 py-4">Category</th>
                 <th className="px-5 py-4">Country</th>
                 <th className="px-5 py-4">Price</th>
+                <th className="px-5 py-4">Cost Price</th>
                 {viewMode === "active" && <th className="px-5 py-4">Stock</th>}
                 {viewMode === "active" && <th className="px-5 py-4">Status</th>}
                 {viewMode === "active" && <th className="px-5 py-4">Date</th>}
@@ -822,11 +818,10 @@ const ProductsTable = ({
                                     handleToggleCollection(row, "new_arrival");
                                   }}
                                   title={isProductNewArrival(row) ? "Click to remove from New Arrivals" : "Click to mark as New Arrival"}
-                                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                    isProductNewArrival(row)
-                                      ? "bg-purple-100 text-purple-800 border border-purple-200 hover:bg-purple-200"
-                                      : "bg-slate-100 text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 border border-slate-200/50"
-                                  }`}
+                                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${isProductNewArrival(row)
+                                    ? "bg-purple-100 text-purple-800 border border-purple-200 hover:bg-purple-200"
+                                    : "bg-slate-100 text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 border border-slate-200/50"
+                                    }`}
                                 >
                                   ✨ New {isProductNewArrival(row) ? "✓" : "+"}
                                 </button>
@@ -838,11 +833,10 @@ const ProductsTable = ({
                                     handleToggleCollection(row, "bestseller");
                                   }}
                                   title={isProductBestseller(row) ? "Click to remove from Best Sellers" : "Click to mark as Best Seller"}
-                                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                    isProductBestseller(row)
-                                      ? "bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-200"
-                                      : "bg-slate-100 text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 border border-slate-200/50"
-                                  }`}
+                                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${isProductBestseller(row)
+                                    ? "bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-200"
+                                    : "bg-slate-100 text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 border border-slate-200/50"
+                                    }`}
                                 >
                                   ⭐ Best {isProductBestseller(row) ? "✓" : "+"}
                                 </button>
@@ -874,6 +868,15 @@ const ProductsTable = ({
                     </td>
                     <td className="px-5 py-4">
                       <p className="text-[16px] font-bold text-slate-900">₹{Number(row.price || 0).toLocaleString()}</p>
+                    </td>
+                    <td className="px-5 py-4">
+                      {row.costPrice !== null && row.costPrice !== undefined && row.costPrice !== "" ? (
+                        <p className="text-[15px] font-semibold text-slate-600">₹{Number(row.costPrice).toLocaleString()}</p>
+                      ) : row.cost_price !== null && row.cost_price !== undefined && row.cost_price !== "" ? (
+                        <p className="text-[15px] font-semibold text-slate-600">₹{Number(row.cost_price).toLocaleString()}</p>
+                      ) : (
+                        <span className="text-slate-400 text-[15px]">—</span>
+                      )}
                     </td>
                     {viewMode === "active" && (
                       <td className="px-5 py-4">
@@ -983,6 +986,15 @@ const ProductsTable = ({
                       <span className="text-[16px] font-bold text-slate-400 uppercase">{row.category}</span>
                       <span className="w-1 h-1 rounded-full bg-slate-300" />
                       <span className="text-sm font-bold text-[#811331]">₹{Number(row.price || 0).toLocaleString()}</span>
+                      {(row.costPrice !== null && row.costPrice !== undefined && row.costPrice !== "") ||
+                      (row.cost_price !== null && row.cost_price !== undefined && row.cost_price !== "") ? (
+                        <>
+                          <span className="w-1 h-1 rounded-full bg-slate-300" />
+                          <span className="text-xs font-semibold text-slate-500">
+                            Cost: ₹{Number(row.costPrice ?? row.cost_price).toLocaleString()}
+                          </span>
+                        </>
+                      ) : null}
                     </div>
                     {viewMode === "active" && (
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
@@ -993,11 +1005,10 @@ const ProductsTable = ({
                             e.stopPropagation();
                             handleToggleCollection(row, "new_arrival");
                           }}
-                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${
-                            isProductNewArrival(row)
-                              ? "bg-purple-100 text-purple-800 border border-purple-200"
-                              : "bg-slate-100 text-slate-400 border border-slate-200/50"
-                          }`}
+                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${isProductNewArrival(row)
+                            ? "bg-purple-100 text-purple-800 border border-purple-200"
+                            : "bg-slate-100 text-slate-400 border border-slate-200/50"
+                            }`}
                         >
                           ✨ New {isProductNewArrival(row) ? "✓" : "+"}
                         </button>
@@ -1008,11 +1019,10 @@ const ProductsTable = ({
                             e.stopPropagation();
                             handleToggleCollection(row, "bestseller");
                           }}
-                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${
-                            isProductBestseller(row)
-                              ? "bg-amber-100 text-amber-800 border border-amber-200"
-                              : "bg-slate-100 text-slate-400 border border-slate-200/50"
-                          }`}
+                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${isProductBestseller(row)
+                            ? "bg-amber-100 text-amber-800 border border-amber-200"
+                            : "bg-slate-100 text-slate-400 border border-slate-200/50"
+                            }`}
                         >
                           ⭐ Best {isProductBestseller(row) ? "✓" : "+"}
                         </button>

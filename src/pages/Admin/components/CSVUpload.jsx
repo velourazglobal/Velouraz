@@ -52,6 +52,12 @@ const CSVUpload = ({ onComplete }) => {
               size_weight: product.size_weight || "",
               original_price: Number(product.original_price) || 0,
               price: Number(product.price) || 0,
+              costPrice:
+                product.costPrice !== undefined && product.costPrice !== ""
+                  ? Number(product.costPrice)
+                  : product.cost_price !== undefined && product.cost_price !== ""
+                    ? Number(product.cost_price)
+                    : null,
               stock: Number(product.stock) || 0,
               rating: Number(product.rating) || 0,
               stock_status: (Number(product.stock) || 0) <= 0 ? "Out of Stock" : (product.stock_status || "In Stock"),
@@ -103,7 +109,7 @@ const CSVUpload = ({ onComplete }) => {
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
             <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
               <h3 className="text-lg font-bold text-slate-800">Bulk Product Upload</h3>
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
@@ -119,7 +125,7 @@ const CSVUpload = ({ onComplete }) => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
               </div>
-              
+
               <p className="text-sm text-slate-600 mb-8 leading-relaxed">
                 Add multiple products at once. Download our sample file to ensure your data is formatted correctly.
               </p>
@@ -174,7 +180,7 @@ const CSVUpload = ({ onComplete }) => {
                   {error}
                 </div>
               )}
-              
+
               {success && (
                 <div className="mt-6 p-3 w-full bg-emerald-50 text-emerald-600 text-base font-bold rounded-lg border border-emerald-100">
                   {success}
