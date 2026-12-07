@@ -16,24 +16,15 @@ const SERIF = "'Cormorant Garamond', Georgia, serif";
 const defaultReviews = [
   {
     id: 'rev-1',
-    name: "Ananya Sharma",
-    location: "Mumbai, India",
-    title: "Verified Buyer",
-    date: "14 may 2026",
-    quote: "The Kundan Choker exceeded all my expectations. The craftsmanship is divine and the atelier packaging felt like receiving a royal gift.",
-    rating: 5
-  },
-  {
-    id: 'rev-2',
     name: "Rohan Kapoor",
     location: "New Delhi, India",
     title: "Verified Collector",
     date: "02 jun 2026",
-    quote: "Ordered the Solitaire Ring for our 10th anniversary. Exceptional brilliance and unmatched anti-tarnish durability.",
+    quote: "Ordered the Ruby Ring for our 10th anniversary. Exceptional brilliance and unmatched anti-tarnish durability.",
     rating: 5
   },
   {
-    id: 'rev-3',
+    id: 'rev-2',
     name: "Meera Oberoi",
     location: "London, UK",
     title: "Verified Buyer",
@@ -42,12 +33,12 @@ const defaultReviews = [
     rating: 5
   },
   {
-    id: 'rev-4',
+    id: 'rev-3',
     name: "Kavita Singhania",
     location: "Dubai, UAE",
     title: "Verified Buyer",
     date: "19 may 2026",
-    quote: "The attention to detail and gemstone clarity is remarkable. Truly heirloom-quality creations.",
+    quote: "The attention to detail and pearls quality is remarkable. Truly heirloom-quality creations.",
     rating: 5
   }
 ];
