@@ -16,6 +16,7 @@ import {
   where,
 } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
+import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Menu,
@@ -80,8 +81,10 @@ import NewsManager from "../Admin/components/NewsManager";
 import TagsManager from "../Admin/components/TagsManager";
 import CouponManager from "../Admin/components/CouponManager";
 import ReplacementsManager from "../Admin/components/ReplacementsManager";
+import StockNotificationsManager from "../Admin/components/StockNotificationsManager";
+import AdminProfile from "../Admin/components/AdminProfile";
 import AdminsTable from "./components/AdminsTable";
-import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct } from "../../services/productService";
+import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct, sortNewestProducts } from "../../services/productService";
 
 // Chart.js imports
 import { Chart as ChartJS, ArcElement, CategoryScale, Filler, Legend, LineElement, LinearScale, PointElement, Tooltip } from "chart.js";
@@ -97,6 +100,7 @@ const sidebarItems = [
   { name: "Credit Notes", icon: FileText, desc: "GST Credit Notes & Accounting Ledger" },
   { name: "Returns & Analytics", icon: BarChart3, desc: "Cancellation, RTO, Refund & Stock Reports" },
   { name: "Replacement Manager", icon: RotateCcw, desc: "Customer replacement requests & reverse pickups" },
+  { name: "Stock Notifications", icon: Bell, desc: "Back-in-stock alert requests" },
   { name: "Inventory", icon: Database, desc: "Stock Adjustments & Low Stock Control" },
   { name: "Billing", icon: CreditCard, desc: "Gross Income & Invoice Audit Logs" },
   { name: "Categories", icon: List, desc: "Store Categories" },
@@ -114,6 +118,7 @@ const sidebarItems = [
   { name: "Users", icon: Users, desc: "Registered User Accounts" },
   { name: "Admins", icon: ShieldCheck, desc: "Create & Manage Super Admins & Store Admins" },
   { name: "Media", icon: Image, desc: "Cloudinary Asset Library" },
+  { name: "Profile", icon: Users, desc: "Super Admin Account" },
 ];
 
 const sortNewest = (rows) => [...rows].sort((a, b) => {
@@ -135,9 +140,28 @@ export const isPaidOrder = (order) => {
 };
 
 const SuperAdmin = () => {
-  const [activeItem, setActiveItem] = useState("Dashboard");
-  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") || searchParams.get("section");
+  const defaultTab = sidebarItems.find((i) => i.name.toLowerCase() === initialTab?.toLowerCase())?.name || "Dashboard";
+
+  const [activeItem, setActiveItem] = useState(defaultTab);
   const [editingProduct, setEditingProduct] = useState(null);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab") || searchParams.get("section");
+    if (tabParam) {
+      const match = sidebarItems.find((i) => i.name.toLowerCase() === tabParam.toLowerCase());
+      if (match) setActiveItem(match.name);
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (name) => {
+    setActiveItem(name);
+    setIsSidebarOpen(false);
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set("tab", name);
+    setSearchParams(newParams, { replace: true });
+  };
 
   const [products, setProducts] = useState([]);
   const [trashedProducts, setTrashedProducts] = useState([]);
@@ -198,17 +222,43 @@ const SuperAdmin = () => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         try {
+          const isSuperRole = (data) => {
+            const r = String(data?.role || "").toLowerCase().replace(/[^a-z]/g, "");
+            return !r || r === "superadmin";
+          };
+
           const docRef = doc(db, "superadmins", user.uid);
           const docSnap = await getDoc(docRef);
-          if (docSnap.exists() && docSnap.data().role === "superadmin") {
-            setSuperAdminUser(user);
-            localStorage.setItem("velouraz_superadmin", JSON.stringify(user));
+          if (docSnap.exists() && isSuperRole(docSnap.data())) {
+            const data = docSnap.data();
+            const merged = {
+              ...data,
+              uid: user.uid,
+              firestoreId: docSnap.id,
+              email: user.email || data.email,
+              displayName: data.displayName || user.displayName || data.adminId || "Super Admin",
+              role: data.role || "superadmin",
+              photoURL: data.photoURL || user.photoURL || "",
+            };
+            setSuperAdminUser(merged);
+            localStorage.setItem("velouraz_superadmin", JSON.stringify(merged));
           } else {
-            const q = query(collection(db, "superadmins"), where("email", "==", user.email));
+            const q = query(collection(db, "superadmins"), where("email", "==", (user.email || "").toLowerCase()));
             const qSnap = await getDocs(q);
             if (!qSnap.empty) {
-              setSuperAdminUser(user);
-              localStorage.setItem("velouraz_superadmin", JSON.stringify(user));
+              const matched = qSnap.docs[0];
+              const data = matched.data();
+              const merged = {
+                ...data,
+                uid: user.uid,
+                firestoreId: matched.id,
+                email: user.email || data.email,
+                displayName: data.displayName || user.displayName || data.adminId || "Super Admin",
+                role: data.role || "superadmin",
+                photoURL: data.photoURL || user.photoURL || "",
+              };
+              setSuperAdminUser(merged);
+              localStorage.setItem("velouraz_superadmin", JSON.stringify(merged));
             }
           }
         } catch (error) {
@@ -255,10 +305,27 @@ const SuperAdmin = () => {
     };
   }, [superAdminUser]);
 
+  const handleAuthSuccess = (user) => {
+    setSuperAdminUser(user);
+    localStorage.setItem("velouraz_superadmin", JSON.stringify(user));
+  };
+
+  const handleProfileUpdate = (updatedUser) => {
+    setSuperAdminUser(updatedUser);
+    localStorage.setItem("velouraz_superadmin", JSON.stringify(updatedUser));
+  };
+
   const handleLogout = () => {
     signOut(auth);
     setSuperAdminUser(null);
     localStorage.removeItem("velouraz_superadmin");
+  };
+
+  const loadProducts = async () => {
+    const snap = await getDocs(collection(db, "products"));
+    const rows = sortNewestProducts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    setProducts(rows.filter((p) => !p.deleted));
+    setTrashedProducts(rows.filter((p) => p.deleted === true));
   };
 
   // ─── Revenue & Calculations ────────────────────────────────────────────────
@@ -336,6 +403,35 @@ const SuperAdmin = () => {
 
   const handlePermanentDelete = async (id) => {
     await permanentlyDeleteProduct(id);
+  };
+
+  const handleBatchTrash = async (ids) => {
+    for (const id of ids) {
+      await trashProduct(id);
+    }
+  };
+
+  const handleBatchRestore = async (ids) => {
+    for (const id of ids) {
+      await restoreProduct(id);
+    }
+  };
+
+  const handleBatchPermanentDelete = async (ids) => {
+    for (const id of ids) {
+      await permanentlyDeleteProduct(id);
+    }
+  };
+
+  const handleEditClick = (product) => {
+    setEditingProduct(product);
+    setActiveItem("EditProduct");
+  };
+
+  const openProductEditor = () => {
+    setEditingProduct(null);
+    setActiveItem("AddProduct");
+    setIsSidebarOpen(false);
   };
 
   const handleQuickStockAdjustment = async (productId, amount) => {
@@ -656,10 +752,7 @@ const SuperAdmin = () => {
           </span>
         </div>
         <button
-          onClick={() => {
-            setEditingProduct(null);
-            setIsProductModalOpen(true);
-          }}
+          onClick={openProductEditor}
           className="flex items-center gap-2 px-5 py-2.5 bg-[#811331] text-white rounded-xl text-base font-bold shadow-lg shadow-[#811331]/20 hover:bg-[#9d1a3d] transition-all active:scale-95"
         >
           <Plus size={16} />
@@ -911,24 +1004,51 @@ const SuperAdmin = () => {
           </div>
         );
 
-      case "Products":
+      case "Products": {
+        const activeProducts = products.filter((p) => !p.status || p.status === "Published" || p.status === "Active").length;
+        const draftProducts = products.filter((p) => p.status === "Draft").length;
+        const productCards = [
+          { label: "Total Products", value: products.length, hint: "All catalogue products", icon: Package, color: "crimson", onClick: () => setProductViewMode("active") },
+          { label: "Active Products", value: activeProducts, hint: "Published and active", icon: Activity, color: "green", onClick: () => setProductViewMode("active") },
+          { label: "Draft Products", value: draftProducts, hint: "Not published yet", icon: Package, color: "blue", onClick: () => setProductViewMode("active") },
+          { label: "Trash", value: trashedProducts.length, hint: "Soft-deleted products", icon: Trash2, color: "crimson", onClick: () => setProductViewMode("trash") },
+        ];
         return (
-          <ProductsTable
-            products={products}
-            trashedProducts={trashedProducts}
-            viewMode={productViewMode}
-            onViewModeChange={setProductViewMode}
-            onAddProduct={() => { setEditingProduct(null); setIsProductModalOpen(true); }}
-            onEditProduct={(p) => { setEditingProduct(p); setIsProductModalOpen(true); }}
-            onDeleteProduct={handleDeleteProduct}
-            onRestoreProduct={handleRestoreProduct}
-            onPermanentDelete={handlePermanentDelete}
-            onRefresh={() => { }}
-          />
+          <>
+            <MetricCards cards={productCards} />
+            <ProductsTable
+              products={products}
+              trashedProducts={trashedProducts}
+              viewMode={productViewMode}
+              onViewModeChange={setProductViewMode}
+              onAddProduct={openProductEditor}
+              onEditProduct={handleEditClick}
+              onDeleteProduct={handleDeleteProduct}
+              onRestoreProduct={handleRestoreProduct}
+              onPermanentDelete={handlePermanentDelete}
+              onBatchTrash={handleBatchTrash}
+              onBatchRestore={handleBatchRestore}
+              onBatchPermanentDelete={handleBatchPermanentDelete}
+              onRefresh={loadProducts}
+            />
+          </>
         );
+      }
 
-      case "Orders":
-        return <OrdersTable key="orders-all" orders={orders} initialView="all" />;
+      case "Orders": {
+        const orderCards = [
+          { label: "Confirmed Orders", value: orders.length, hint: "Paid platform orders", icon: ShoppingBag, color: "blue" },
+          { label: "Gross Revenue", value: `₹${grossRevenue.toLocaleString("en-IN")}`, hint: "Confirmed order total", icon: TrendingUp, color: "green" },
+          { label: "Active Products", value: products.length, hint: "Live catalogue", icon: Package, color: "crimson" },
+          { label: "Registered Users", value: users.length, hint: "Customer accounts", icon: Users, color: "blue" },
+        ];
+        return (
+          <>
+            <MetricCards cards={orderCards} />
+            <OrdersTable key="orders-all" orders={orders} initialView="all" />
+          </>
+        );
+      }
 
       case "Credit Notes":
         return <OrdersTable key="orders-cn" orders={orders} initialView="credit_notes" />;
@@ -942,6 +1062,10 @@ const SuperAdmin = () => {
       case "Returns":
       case "Replacements":
         return <ReplacementsManager isDarkMode={isDarkMode} />;
+
+      case "Stock Notifications":
+      case "StockNotifications":
+        return <StockNotificationsManager isDarkMode={isDarkMode} />;
 
       case "Inventory":
         return (
@@ -982,25 +1106,25 @@ const SuperAdmin = () => {
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => handleQuickStockAdjustment(p.id, -1)}
-                            className="w-8 h-8 bg-slate-150 hover:bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center font-bold text-slate-700 dark:text-white"
+                            className="w-8 h-8 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center font-bold text-slate-700 dark:text-white cursor-pointer"
                           >
                             -1
                           </button>
                           <button
                             onClick={() => handleQuickStockAdjustment(p.id, 5)}
-                            className="px-3 py-1 bg-[#811331]/10 text-[#811331] rounded-lg font-bold text-[16px]"
+                            className="px-3 py-1 bg-[#811331]/10 text-[#811331] rounded-lg font-bold text-[16px] cursor-pointer"
                           >
                             +5
                           </button>
                           <button
                             onClick={() => handleQuickStockAdjustment(p.id, 25)}
-                            className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-[16px]"
+                            className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-[16px] cursor-pointer"
                           >
                             +25
                           </button>
                           <button
                             onClick={() => handleQuickStockAdjustment(p.id, 1)}
-                            className="w-8 h-8 bg-slate-150 hover:bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center font-bold text-slate-700 dark:text-white"
+                            className="w-8 h-8 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center font-bold text-slate-700 dark:text-white cursor-pointer"
                           >
                             +1
                           </button>
@@ -1073,8 +1197,20 @@ const SuperAdmin = () => {
         return <SiteSettingsManager isDarkMode={isDarkMode} />;
 
       // ─── Users, Admins & Media ───
-      case "Users":
-        return <UsersTable users={users} />;
+      case "Users": {
+        const userCards = [
+          { label: "Total Users", value: users.length, hint: "Registered accounts", icon: Users, color: "blue" },
+          { label: "Confirmed Orders", value: orders.length, hint: "Paid orders", icon: ShoppingBag, color: "green" },
+          { label: "Store Admins", value: adminsList.length, hint: "Active admins", icon: ShieldCheck, color: "crimson" },
+          { label: "Live Products", value: products.length, hint: "Across categories", icon: Package, color: "crimson" },
+        ];
+        return (
+          <>
+            <MetricCards cards={userCards} />
+            <UsersTable users={users} />
+          </>
+        );
+      }
       case "Admins":
         return (
           <AdminsTable
@@ -1087,7 +1223,28 @@ const SuperAdmin = () => {
       case "Media":
         return <MediaLibrary />;
       case "Product Images":
+      case "ProductImages":
         return <ProductImageManager products={products} isDarkMode={isDarkMode} />;
+      case "Profile":
+        return (
+          <AdminProfile
+            adminUser={superAdminUser}
+            onUpdate={handleProfileUpdate}
+            isDarkMode={isDarkMode}
+            collectionName="superadmins"
+            storageKey="velouraz_superadmin"
+          />
+        );
+      case "AddProduct":
+        return <ProductEditor onCancel={() => handleTabChange("Products")} onSuccess={() => handleTabChange("Products")} />;
+      case "EditProduct":
+        return (
+          <ProductEditor
+            product={editingProduct}
+            onCancel={() => { setEditingProduct(null); handleTabChange("Products"); }}
+            onSuccess={() => { setEditingProduct(null); handleTabChange("Products"); }}
+          />
+        );
 
       default:
         return null;
@@ -1115,20 +1272,20 @@ const SuperAdmin = () => {
 
       <nav className={`flex-1 overflow-y-auto py-4 text-[16px] ${collapsed ? "px-2" : "px-3"}`}>
         {sidebarItems.map((item) => {
-          const isActive = item.name === activeItem;
+          const isActive =
+            item.name === activeItem ||
+            (item.name === "Products" && (activeItem === "AddProduct" || activeItem === "EditProduct"));
           const Icon = item.icon;
           return (
             <button
               key={item.name}
-              onClick={() => {
-                setActiveItem(item.name);
-                setIsSidebarOpen(false);
-              }}
+              title={item.name}
+              onClick={() => handleTabChange(item.name)}
               className={`flex w-full items-center rounded-lg font-semibold transition-all mb-1 ${collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
                 } ${isActive ? "bg-[#a4143e] text-white shadow-md" : "text-white/80 hover:bg-white/10"}`}
             >
               <Icon size={16} />
-              {!collapsed && <span>{item.name}</span>}
+              {!collapsed && <span className="truncate">{item.name}</span>}
             </button>
           );
         })}
@@ -1136,7 +1293,15 @@ const SuperAdmin = () => {
 
       <div className={`border-t border-white/10 py-3 space-y-1 ${collapsed ? "px-2" : "px-3"}`}>
         <button
+          onClick={() => setIsSidebarCollapsed(!collapsed)}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={`hidden lg:flex w-full items-center rounded-lg px-2 py-2 text-[16px] text-white/60 hover:bg-white/10 transition-all ${collapsed ? "justify-center" : "gap-3 px-3"}`}
+        >
+          {collapsed ? <PanelLeftOpen size={16} /> : <><PanelLeftClose size={16} /><span>Collapse</span></>}
+        </button>
+        <button
           onClick={handleLogout}
+          title="Logout Super Admin"
           className={`flex w-full items-center rounded-lg px-2 py-2 text-[16px] font-bold text-red-300 hover:bg-white/10 ${collapsed ? "justify-center" : "gap-3 px-3"}`}
         >
           <LogOut size={16} />
@@ -1162,7 +1327,7 @@ const SuperAdmin = () => {
   }
 
   if (!superAdminUser) {
-    return <SuperAdminAuth onAuthSuccess={(u) => setSuperAdminUser(u)} />;
+    return <SuperAdminAuth onAuthSuccess={handleAuthSuccess} />;
   }
 
   return (
@@ -1195,7 +1360,71 @@ const SuperAdmin = () => {
                 onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
                 onFocus={() => globalSearch && setShowSearchResults(true)}
               />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => { setGlobalSearch(""); setShowSearchResults(false); }}
+                  className="text-slate-400 hover:text-red-500"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </label>
+
+            {/* Search Results Dropdown */}
+            <AnimatePresence>
+              {showSearchResults && searchResults.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.15 }}
+                  className={`absolute top-[calc(100%+8px)] left-0 right-0 z-50 rounded-2xl border overflow-hidden ${isDarkMode ? "bg-[#1e2130] border-slate-700 shadow-2xl" : "bg-white border-slate-200 shadow-xl"}`}
+                >
+                  <div className={`px-4 py-2 text-[14px] font-bold uppercase tracking-widest border-b ${isDarkMode ? "border-slate-700 text-slate-400" : "border-slate-100 text-slate-500"}`}>
+                    {searchResults.length} result{searchResults.length !== 1 ? "s" : ""}
+                  </div>
+                  {searchResults.map((r) => (
+                    <button
+                      key={`${r.type}-${r.id}`}
+                      type="button"
+                      onClick={() => {
+                        setShowSearchResults(false);
+                        setGlobalSearch("");
+                        if (r.type === "product") handleTabChange("Products");
+                        else if (r.type === "order") handleTabChange("Orders");
+                        else if (r.type === "user") handleTabChange("Users");
+                      }}
+                      className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${isDarkMode ? "hover:bg-slate-700/60" : "hover:bg-slate-50"}`}
+                    >
+                      <div className={`grid h-8 w-8 flex-shrink-0 place-items-center rounded-lg overflow-hidden ${isDarkMode ? "bg-slate-700" : "bg-slate-100"}`}>
+                        {r.img
+                          ? <img src={r.img} alt="" className="h-full w-full object-cover" />
+                          : r.type === "product" ? <Package size={14} className="text-[#811331]" />
+                            : r.type === "order" ? <ShoppingBag size={14} className="text-amber-500" />
+                              : <Users size={14} className="text-blue-500" />
+                        }
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`text-[15px] font-semibold truncate ${isDarkMode ? "text-white" : "text-slate-800"}`}>{r.label}</p>
+                        <p className="text-[13px] text-slate-400 truncate">{r.type} · {r.sub}</p>
+                      </div>
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+              {showSearchResults && globalSearch && searchResults.length === 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  className={`absolute top-[calc(100%+8px)] left-0 right-0 z-50 rounded-2xl border px-4 py-6 text-center ${isDarkMode ? "bg-[#1e2130] border-slate-700 shadow-2xl" : "bg-white border-slate-200 shadow-xl"}`}
+                >
+                  <Search size={22} className="mx-auto mb-2 text-slate-400" />
+                  <p className="text-sm text-slate-400">No results for "<strong>{globalSearch}</strong>"</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Right Area */}
@@ -1206,13 +1435,36 @@ const SuperAdmin = () => {
             >
               {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#811331] text-base font-bold text-white shadow-md">SA</span>
+            {orders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleTabChange("Orders")}
+                className={`relative ${isDarkMode ? "text-slate-300" : "text-slate-700"}`}
+                title={`${orders.length} paid order${orders.length !== 1 ? "s" : ""}`}
+              >
+                <Bell size={20} />
+                <span className="absolute -right-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-[#9c1237] text-[12px] text-white">
+                  {orders.length > 99 ? "99+" : orders.length}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleTabChange("Profile")}
+              className="flex items-center gap-2.5 hover:opacity-80 transition-opacity text-left"
+            >
+              {superAdminUser?.photoURL ? (
+                <img src={superAdminUser.photoURL} alt="" className="h-9 w-9 rounded-full object-cover border-2 border-[#811331]/30" />
+              ) : (
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-[#811331] text-base font-bold text-white shadow-md">SA</span>
+              )}
               <div>
-                <p className={`text-base font-semibold ${isDarkMode ? "text-white" : "text-slate-800"}`}>Super Admin</p>
-                <p className="text-[16px] text-slate-400">{superAdminUser.email}</p>
+                <p className={`text-base font-semibold ${isDarkMode ? "text-white" : "text-slate-800"}`}>
+                  {superAdminUser?.displayName || "Super Admin"}
+                </p>
+                <p className="text-[14px] text-slate-400">{superAdminUser.email}</p>
               </div>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -1224,15 +1476,27 @@ const SuperAdmin = () => {
             </div>
             <div>
               <p className={`text-sm font-bold tracking-tight leading-none ${isDarkMode ? "text-white" : "text-slate-900"}`}>Velouraz</p>
-              <p className="text-[16px] font-medium tracking-widest uppercase mt-0.5 text-[#811331]">Super Admin Console</p>
+              <p className="text-[14px] font-medium tracking-widest uppercase mt-0.5 text-[#811331]">Super Admin</p>
             </div>
           </div>
-          <button
-            onClick={() => setIsSidebarOpen(true)}
-            className={`p-2 rounded-xl ${isDarkMode ? "bg-slate-700 text-slate-300" : "bg-slate-100 text-slate-600"}`}
-          >
-            <Menu size={18} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-xl transition-all ${isDarkMode ? "bg-slate-700 text-yellow-400" : "bg-slate-100 text-slate-600"}`}>
+              {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              onClick={openProductEditor}
+              className="p-2 rounded-xl bg-[#811331] text-white shadow-md shadow-[#811331]/20 active:scale-95 transition-transform"
+              title="Add Product"
+            >
+              <Plus size={16} />
+            </button>
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className={`p-2 rounded-xl ${isDarkMode ? "bg-slate-700 text-slate-300" : "bg-slate-100 text-slate-600"}`}
+            >
+              <Menu size={18} />
+            </button>
+          </div>
         </nav>
 
         {/* Mobile Sidebar Overlay */}
@@ -1250,34 +1514,44 @@ const SuperAdmin = () => {
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-8 sm:py-8 lg:px-7 lg:py-6 lg:pb-10 xl:px-9">
           <div className="max-w-[1500px] mx-auto">
-            {renderHeader()}
+            {activeItem !== "AddProduct" && activeItem !== "EditProduct" && activeItem !== "Profile" && renderHeader()}
             <motion.div key={activeItem} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
               {renderMainContent()}
             </motion.div>
           </div>
         </main>
-      </div>
 
-      {/* Product Editor Modal */}
-      <AnimatePresence>
-        {isProductModalOpen && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsProductModalOpen(false)} className="absolute inset-0 bg-slate-950/50 backdrop-blur-md" />
-            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className={`rounded-3xl shadow-2xl max-w-4xl w-full relative z-10 max-h-[90vh] overflow-hidden flex flex-col ${isDarkMode ? "bg-[#1a1d26]" : "bg-white"}`}>
-              <div className={`px-6 py-4 border-b flex items-center justify-between ${isDarkMode ? "border-slate-700" : "border-slate-100"}`}>
-                <div>
-                  <h2 className={`text-base font-bold ${isDarkMode ? "text-white" : "text-slate-900"}`}>{editingProduct ? "Edit Product" : "Add New Product"}</h2>
-                  <p className="text-base text-slate-400">Super admins can manage catalog items directly</p>
-                </div>
-                <button type="button" onClick={() => setIsProductModalOpen(false)} className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-400"><X size={16} /></button>
-              </div>
-              <div className="flex-1 overflow-y-auto px-6 py-6">
-                <ProductEditor product={editingProduct} onCancel={() => setIsProductModalOpen(false)} onSuccess={() => { setIsProductModalOpen(false); }} />
-              </div>
-            </motion.div>
+        {/* Mobile Bottom Navigation */}
+        <nav className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t shadow-[0_-2px_20px_rgba(0,0,0,0.06)] ${isDarkMode ? "bg-slate-900/95 border-slate-800" : "bg-white/95 border-slate-100"} backdrop-blur-lg`}>
+          <div className="flex items-center justify-around px-2 py-1.5 max-w-md mx-auto">
+            {[
+              { name: "Dashboard", label: "Home", icon: LayoutDashboard },
+              { name: "Products", label: "Products", icon: Package },
+              { name: "Orders", label: "Orders", icon: ShoppingBag },
+              { name: "Replacement Manager", label: "Replace", icon: RotateCcw },
+              { name: "Admins", label: "Admins", icon: ShieldCheck },
+            ].map((item) => {
+              const isActive = item.name === activeItem;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.name}
+                  onClick={() => handleTabChange(item.name)}
+                  className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 rounded-xl transition-all duration-200 min-w-[54px] ${isActive ? "text-[#811331]" : isDarkMode ? "text-slate-500" : "text-slate-400"}`}
+                >
+                  <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? "bg-[#811331]/10" : ""}`}>
+                    <Icon size={17} strokeWidth={isActive ? 2.5 : 1.8} />
+                  </div>
+                  <span className={`text-[12px] font-bold tracking-wide ${isActive ? "text-[#811331]" : isDarkMode ? "text-slate-500" : "text-slate-400"}`}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        )}
-      </AnimatePresence>
+          <div className="h-[env(safe-area-inset-bottom,0px)]" />
+        </nav>
+      </div>
     </div>
   );
 };

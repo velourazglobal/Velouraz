@@ -32,9 +32,22 @@ const SuperAdminAuth = ({ onAuthSuccess }) => {
         // Check by UID doc
         const docRef = doc(db, "superadmins", authenticatedUser.uid);
         const docSnap = await getDoc(docRef);
+        const isSuperRole = (data) => {
+          const r = String(data?.role || "").toLowerCase().replace(/[^a-z]/g, "");
+          return !r || r === "superadmin";
+        };
 
-        if (docSnap.exists() && docSnap.data().role === 'superadmin') {
-          onAuthSuccess(authenticatedUser);
+        if (docSnap.exists() && isSuperRole(docSnap.data())) {
+          const data = docSnap.data();
+          onAuthSuccess({
+            ...data,
+            uid: authenticatedUser.uid,
+            firestoreId: docSnap.id,
+            email: authenticatedUser.email || data.email,
+            displayName: data.displayName || authenticatedUser.displayName || data.adminId || "Super Admin",
+            role: data.role || "superadmin",
+            photoURL: data.photoURL || authenticatedUser.photoURL || "",
+          });
           return;
         }
 
@@ -42,7 +55,17 @@ const SuperAdminAuth = ({ onAuthSuccess }) => {
         const q = query(collection(db, "superadmins"), where("email", "==", cleanEmail));
         const querySnap = await getDocs(q);
         if (!querySnap.empty) {
-          onAuthSuccess(authenticatedUser);
+          const matchedDoc = querySnap.docs[0];
+          const data = matchedDoc.data();
+          onAuthSuccess({
+            ...data,
+            uid: authenticatedUser.uid,
+            firestoreId: matchedDoc.id,
+            email: authenticatedUser.email || data.email,
+            displayName: data.displayName || authenticatedUser.displayName || data.adminId || "Super Admin",
+            role: data.role || "superadmin",
+            photoURL: data.photoURL || authenticatedUser.photoURL || "",
+          });
           return;
         }
 
@@ -61,17 +84,20 @@ const SuperAdminAuth = ({ onAuthSuccess }) => {
       let matchDoc = null;
       superSnap.forEach((docSnap) => {
         const data = docSnap.data();
-        if (data.password === cleanPassword || data.role === "superadmin") {
+        if (data.password && data.password === cleanPassword) {
           matchDoc = { id: docSnap.id, ...data };
         }
       });
 
       if (matchDoc) {
         onAuthSuccess({
+          ...matchDoc,
           uid: matchDoc.id,
+          firestoreId: matchDoc.id,
           email: matchDoc.email,
           displayName: matchDoc.displayName || matchDoc.adminId || "Super Admin",
-          role: "superadmin"
+          role: matchDoc.role || "superadmin",
+          photoURL: matchDoc.photoURL || "",
         });
       } else {
         setError("Invalid Super Admin credentials. Please check your email and password.");

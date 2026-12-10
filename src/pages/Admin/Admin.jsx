@@ -23,8 +23,6 @@ import {
   Menu,
   X,
   LayoutDashboard,
-  BarChart3,
-  ShoppingBag,
   List,
   Users,
   Image,
@@ -48,21 +46,15 @@ import {
   Star,
   FileText,
   Images,
-  Settings,
-  Truck,
-  CreditCard,
   PanelLeftClose,
   PanelLeftOpen,
   Camera,
   Video,
-  RotateCcw,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import AdminAuth from "./AdminAuth";
 import MetricCards from "./components/MetricCards";
 import ProductsTable from "./components/ProductsTable";
-import OrdersTable from "./components/OrdersTable";
-import ReplacementsManager from "./components/ReplacementsManager";
 import UsersTable from "./components/UsersTable";
 import CategoriesOverview from "./components/CategoriesOverview";
 import { ProductForm, EditProductForm } from "./components/ProductForms";
@@ -82,15 +74,11 @@ import NewsManager from "./components/NewsManager";
 import StockNotificationsManager from "./components/StockNotificationsManager";
 import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct, removeProduct, sortNewestProducts } from "../../services/productService";
 
-// ─── Sidebar Items (Brands → Countries) ─────────────────────────────────────
+// ─── Sidebar Items (Orders & Replacements reserved for Super Admin) ─────────
 const sidebarItems = [
   { name: "Dashboard", icon: LayoutDashboard, desc: "Overview" },
   { name: "Products", icon: Package, desc: "Catalog" },
   { name: "Product Images", icon: Images, desc: "Manage product photos & gallery" },
-  { name: "Orders", icon: ShoppingBag, desc: "Transactions" },
-  { name: "Credit Notes", icon: FileText, desc: "GST Credit Notes & Reversals" },
-  { name: "Returns & Analytics", icon: BarChart3, desc: "Cancellation, RTO & Refund Reports" },
-  { name: "Replacement Manager", icon: RotateCcw, desc: "Customer replacement requests & reverse pickups" },
   { name: "Stock Notifications", icon: Bell, desc: "Back-in-stock alert requests" },
   { name: "Categories", icon: List, desc: "Structure" },
   { name: "Blogs", icon: FileText, desc: "Journal & News" },
@@ -99,12 +87,12 @@ const sidebarItems = [
   { name: "Profile", icon: Users, desc: "My Account" },
 ];
 
-// ─── Metric Cards for admin (no revenue) ────────────────────────────────────
-const metricCards = (productCount, userCount, orderCount) => [
+// ─── Metric Cards for admin (no orders/revenue) ─────────────────────────────
+const metricCards = (productCount, userCount, lowStockCount) => [
   { label: "Active Products", value: productCount, hint: "Across all categories", icon: Package, color: "crimson" },
   { label: "Total Users", value: userCount, hint: "Registered accounts", icon: Users, color: "blue" },
-  { label: "Live Orders", value: orderCount, hint: "Orders from database", icon: ShoppingBag, color: "blue" },
-  { label: "Pending Tasks", value: " ", hint: "No new alerts", icon: Activity, color: "green" },
+  { label: "Low Stock Items", value: lowStockCount, hint: "10 or fewer in stock", icon: Activity, color: "crimson" },
+  { label: "Pending Tasks", value: " ", hint: "No new alerts", icon: Bell, color: "green" },
 ];
 
 const sortNewest = (rows) => [...rows].sort((a, b) => {
@@ -141,13 +129,11 @@ const Admin = () => {
   };
   const [editingProduct, setEditingProduct] = useState(null);
   const [users, setUsers] = useState([]);
-  const [orders, setOrders] = useState([]);
   const [adminUser, setAdminUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [productsMenuOpen, setProductsMenuOpen] = useState(true);
-  const [ordersMenuOpen, setOrdersMenuOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
   // Global search state
   const [globalSearch, setGlobalSearch] = useState("");
@@ -287,8 +273,7 @@ const Admin = () => {
     const stopProducts = listenToProducts(setProducts, (error) => console.warn("Could not listen to products:", error));
     const stopTrashed = listenToTrashedProducts(setTrashedProducts, (error) => console.warn("Could not listen to trashed products:", error));
     const stopUsers = subscribe("users", setUsers);
-    const stopOrders = subscribe("orders", setOrders);
-    return () => { stopProducts(); stopTrashed(); stopUsers(); stopOrders(); };
+    return () => { stopProducts(); stopTrashed(); stopUsers(); };
   }, [adminUser]);
 
   // ─── Global Search Logic ─────────────────────────────────────────────────
@@ -298,15 +283,12 @@ const Admin = () => {
     const matched = products.filter((p) =>
       `${p.name || ""} ${p.sku || ""} ${p.category || ""} ${p.country || ""}`.toLowerCase().includes(q)
     ).slice(0, 8).map((p) => ({ type: "product", label: p.name, sub: p.category || "No category", id: p.id, img: p.images?.[0] }));
-    const matchedOrders = orders.filter((o) =>
-      `${o.id} ${o.customerName || ""} ${o.email || ""}`.toLowerCase().includes(q)
-    ).slice(0, 3).map((o) => ({ type: "order", label: `Order #${o.id.slice(0, 8)}`, sub: o.customerName || o.email || "Customer", id: o.id }));
     const matchedUsers = users.filter((u) =>
       `${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q)
     ).slice(0, 3).map((u) => ({ type: "user", label: u.name || u.email, sub: u.email || "User", id: u.id }));
-    setSearchResults([...matched, ...matchedOrders, ...matchedUsers]);
+    setSearchResults([...matched, ...matchedUsers]);
     setShowSearchResults(true);
-  }, [globalSearch, products, orders, users]);
+  }, [globalSearch, products, users]);
 
   const handleDeleteProduct = async (id) => {
     await trashProduct(id);
@@ -388,7 +370,8 @@ const Admin = () => {
 
   // ─── Main Content ────────────────────────────────────────────────────────────
   const renderMainContent = () => {
-    const cards = metricCards(products.length, users.length, orders.length);
+    const lowStockCount = products.filter((p) => Number(p.stock || 0) <= 10).length;
+    const cards = metricCards(products.length, users.length, lowStockCount);
     switch (activeItem) {
       case "Products": {
         const activeProducts = products.filter((p) => !p.status || p.status === "Published" || p.status === "Active").length;
@@ -420,23 +403,6 @@ const Admin = () => {
           </>
         );
       }
-      case "Orders":
-        return (
-          <>
-            <MetricCards cards={cards} />
-            <OrdersTable key="orders-all" orders={orders} initialView="all" />
-          </>
-        );
-      case "Credit Notes":
-        return <OrdersTable key="orders-cn" orders={orders} initialView="credit_notes" />;
-      case "Returns & Analytics":
-        return <OrdersTable key="orders-analytics" orders={orders} initialView="analytics" />;
-      case "Replacement Manager":
-      case "ReplacementsManager":
-      case "Returns & Replacements":
-      case "Returns":
-      case "Replacements":
-        return <ReplacementsManager isDarkMode={isDarkMode} />;
       case "Categories":
         return <CatalogManager type="Categories" />;
       case "SubCategories":
@@ -490,7 +456,7 @@ const Admin = () => {
       case "EditProduct":
         return <ProductEditor product={editingProduct} onCancel={() => { setEditingProduct(null); setActiveItem("Products"); }} onSuccess={() => { setEditingProduct(null); setActiveItem("Products"); }} />;
       default:
-        return <DashboardOverview products={products} users={users} orders={orders} onViewProducts={() => setActiveItem("Products")} isDarkMode={isDarkMode} />;
+        return <DashboardOverview products={products} users={users} orders={[]} onViewProducts={() => setActiveItem("Products")} isDarkMode={isDarkMode} />;
     }
   };
 
@@ -566,10 +532,8 @@ const Admin = () => {
           </div>
         )}
 
-        {/* Catalog entries: Orders, Coupon Manager, Tags Manager, Categories, etc */}
+        {/* Catalog entries: Stock Notifications, Coupon Manager, Tags Manager, Categories, etc */}
         {[
-          ["Orders", ShoppingBag, "Orders"],
-          ["Replacement Manager", RotateCcw, "Replacement Manager"],
           ["Stock Notifications", Bell, "Stock Notifications"],
           ["Coupon Manager", TicketPercent, "Coupon Manager"],
           ["Tags Manager", Tags, "Tags Manager"],
@@ -733,7 +697,7 @@ const Admin = () => {
               <Search size={17} className={textMuted} />
               <input
                 className={`w-full bg-transparent text-base outline-none ${isDarkMode ? "text-white" : "text-slate-700"}`}
-                placeholder="Search products, orders, customers…"
+                placeholder="Search products, customers…"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
@@ -767,7 +731,6 @@ const Admin = () => {
                         setShowSearchResults(false);
                         setGlobalSearch("");
                         if (r.type === "product") setActiveItem("Products");
-                        else if (r.type === "order") setActiveItem("Orders");
                         else if (r.type === "user") setActiveItem("Users");
                       }}
                       className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${resultHover}`}
@@ -776,8 +739,7 @@ const Admin = () => {
                         {r.img
                           ? <img src={r.img} alt="" className="h-full w-full object-cover" />
                           : r.type === "product" ? <Package size={14} className="text-[#811331]" />
-                            : r.type === "order" ? <ShoppingBag size={14} className="text-amber-500" />
-                              : <Users size={14} className="text-blue-500" />
+                            : <Users size={14} className="text-blue-500" />
                         }
                       </div>
                       <div className="min-w-0">
@@ -821,18 +783,6 @@ const Admin = () => {
               </AnimatePresence>
             </button>
 
-            {/* Notification Bell   dynamic: hidden if 0 */}
-            {orders.length > 0 && (
-              <button
-                className={`relative ${isDarkMode ? "text-slate-300" : "text-slate-700"}`}
-                title={`${orders.length} order${orders.length !== 1 ? "s" : ""} pending`}
-              >
-                <Bell size={20} />
-                <span className="absolute -right-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-[#9c1237] text-[16px] text-white">
-                  {orders.length > 99 ? "99+" : orders.length}
-                </span>
-              </button>
-            )}
             <div className={`h-8 w-px ${isDarkMode ? "bg-slate-700" : "bg-slate-200"}`} />
             {/* Profile avatar   real photo + name + email from adminUser */}
             <button

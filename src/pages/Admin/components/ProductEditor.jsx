@@ -261,23 +261,11 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
   const [notice, setNotice] = useState("");
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [dbCategories, setDbCategories] = useState([]);
-  const [dbSubCategories, setDbSubCategories] = useState([]);
-  const [dbCollections, setDbCollections] = useState([]);
-  const [dbBrands, setDbBrands] = useState([]);
   const [dbCountries, setDbCountries] = useState([]);
 
   useEffect(() => {
     getDocs(collection(db, "categories")).then((snap) => {
       setDbCategories(snap.docs.map((d) => d.data().name).filter(Boolean));
-    });
-    getDocs(collection(db, "subcategories")).then((snap) => {
-      setDbSubCategories(snap.docs.map((d) => d.data().name).filter(Boolean));
-    });
-    getDocs(collection(db, "collections")).then((snap) => {
-      setDbCollections(snap.docs.map((d) => d.data().name).filter(Boolean));
-    });
-    getDocs(collection(db, "brands")).then((snap) => {
-      setDbBrands(snap.docs.map((d) => d.data().name).filter(Boolean));
     });
     getDocs(collection(db, "countries")).then((snap) => {
       setDbCountries([...new Set(snap.docs.map((d) => d.data().name).filter(Boolean))]);
@@ -418,10 +406,6 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
             ? ""
             : (values.badge || ""),
         sku: values.sku || "",
-        brand: values.brand || "",
-        collectionName: values.collectionName || "",
-        subcategory: values.subcategory || "",
-        productType: values.productType || "",
         price: Number(values.price),
         original_price: Number(values.original_price || 0),
         costPrice: values.costPrice !== "" && values.costPrice !== null && values.costPrice !== undefined ? Number(values.costPrice) : null,
@@ -584,7 +568,7 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
                   />
                 </div>
 
-                {/* Category & Sub Category */}
+                {/* Category & Inspired Country */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className={label}>Category <span className="text-[#941232]">*</span></label>
@@ -596,43 +580,6 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
                       {Array.from(new Set([...(dbCategories.length > 0 ? dbCategories : CATEGORIES), ...(product?.category ? [product.category] : [])])).map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                     {errors.category && <p className="mt-1 text-base text-red-600 font-medium">{errors.category.message}</p>}
-                  </div>
-                  <div>
-                    <label className={label}>Sub Category</label>
-                    <select {...register("subcategory")} className={inp}>
-                      <option value="">Select subcategory</option>
-                      {Array.from(new Set([...dbSubCategories, ...(product?.subcategory ? [product.subcategory] : [])])).map((sc) => <option key={sc} value={sc}>{sc}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Brand & Collection Name */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={label}>Brand</label>
-                    <select {...register("brand")} className={inp}>
-                      <option value="">Select brand</option>
-                      {Array.from(new Set([...dbBrands, ...(product?.brand ? [product.brand] : [])])).map((b) => <option key={b} value={b}>{b}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={label}>Collection Name</label>
-                    <select {...register("collectionName")} className={inp}>
-                      <option value="">Select collection</option>
-                      {Array.from(new Set([...dbCollections, ...(product?.collectionName ? [product.collectionName] : [])])).map((col) => <option key={col} value={col}>{col}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Product Type & Inspired Country */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className={label}>Product Type</label>
-                    <input
-                      {...register("productType")}
-                      className={inp}
-                      placeholder="e.g. Ring, Pendant, Set"
-                    />
                   </div>
                   <div>
                     <label className={label}>Inspired Country</label>

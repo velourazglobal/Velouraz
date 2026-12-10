@@ -28,7 +28,13 @@ const inputCls = (isDark, error) =>
   }`;
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const AdminProfile = ({ adminUser, onUpdate, isDarkMode = false }) => {
+const AdminProfile = ({
+  adminUser,
+  onUpdate,
+  isDarkMode = false,
+  collectionName = "admins",
+  storageKey = "velouraz_admin",
+}) => {
   const fileRef = useRef(null);
 
   const [profileData, setProfileData] = useState({
@@ -114,7 +120,7 @@ const AdminProfile = ({ adminUser, onUpdate, isDarkMode = false }) => {
     try {
       const firestoreId = adminUser?.firestoreId || adminUser?.uid;
       if (firestoreId) {
-        await setDoc(doc(db, "admins", firestoreId), {
+        await setDoc(doc(db, collectionName, firestoreId), {
           displayName: profileData.displayName.trim(),
           phone: profileData.phone.trim(),
           email: profileData.email.trim(),
@@ -127,7 +133,7 @@ const AdminProfile = ({ adminUser, onUpdate, isDarkMode = false }) => {
         }, { merge: true });
       }
       const updated = { ...adminUser, ...profileData };
-      localStorage.setItem("velouraz_admin", JSON.stringify(updated));
+      localStorage.setItem(storageKey, JSON.stringify(updated));
       if (onUpdate) onUpdate(updated);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

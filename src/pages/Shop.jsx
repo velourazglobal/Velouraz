@@ -104,8 +104,34 @@ const matchesProductCategory = (product, targetCategory) => {
   const targetLower = String(targetCategory).toLowerCase().trim();
   const targetKey = normalizeCategoryKey(targetCategory);
 
-  const primaryFields = [product.category, product.subcategory, product.productType];
-  if (primaryFields.some((field) => matchesCategoryText(field, targetKey, targetLower))) {
+  const catRaw = String(product.category || '').trim();
+  const catLower = catRaw.toLowerCase();
+  const hasExplicitCategory = Boolean(
+    catLower &&
+    catLower !== 'uncategorized' &&
+    catLower !== 'jewellery' &&
+    catLower !== 'all' &&
+    catLower !== 'all categories'
+  );
+
+  // Match strictly against product.category when the product already has an explicit category,
+  // so tags or subcategories from another category (e.g. Rings tagged/related to Bracelets) never bleed in.
+  if (hasExplicitCategory) {
+    if (normalizeCategoryKey(catRaw) === targetKey || catLower === targetLower) {
+      return true;
+    }
+    if (targetKey === 'necklace') {
+      const neckAliases = ['choker', 'chokers', 'pendant', 'pendants', 'haar', 'mangalsutra', 'chain', 'chains'];
+      if (neckAliases.includes(catLower)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Fallback for legacy/uncategorized products without a specific category
+  const fallbackFields = [product.subcategory, product.productType];
+  if (fallbackFields.some((field) => matchesCategoryText(field, targetKey, targetLower))) {
     return true;
   }
 
@@ -114,23 +140,8 @@ const matchesProductCategory = (product, targetCategory) => {
     return true;
   }
 
-  if (targetKey === 'necklace') {
-    const neckAliases = ['choker', 'chokers', 'pendant', 'pendants', 'haar', 'mangalsutra', 'chain', 'chains'];
-    if (
-      primaryFields.some((field) => {
-        const words = String(field || '').toLowerCase().split(/[\s,/&|-]+/).filter(Boolean);
-        return words.some((w) => neckAliases.includes(w));
-      })
-    ) {
-      return true;
-    }
-  }
-
-  const catLower = String(product.category || '').toLowerCase().trim();
-  if (!catLower || catLower === 'uncategorized' || catLower === 'jewellery') {
-    if (matchesCategoryText(product.name, targetKey, targetLower)) {
-      return true;
-    }
+  if (matchesCategoryText(product.name, targetKey, targetLower)) {
+    return true;
   }
 
   return false;
@@ -410,13 +421,15 @@ const ComingSoonShowcase = ({ country, meta, onClearFilter }) => {
 };
 
 const Shop = () => {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedCountry, setSelectedCountry] = useState('All');
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || searchParams.get('q') || '');
+  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') || 'All');
+  const [selectedCountry, setSelectedCountry] = useState(() => searchParams.get('country') || 'All');
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [sortBy, setSortBy] = useState('newest');
+  const [sortBy, setSortBy] = useState(() => searchParams.get('sort') || 'newest');
   const [cartLoadings, setCartLoadings] = useState({});
   const [wishlistLoadings, setWishlistLoadings] = useState({});
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -469,9 +482,6 @@ const Shop = () => {
       }
     }
   });
-
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
     const unsub = listenToTags((tagsList) => setAvailableTags(tagsList));

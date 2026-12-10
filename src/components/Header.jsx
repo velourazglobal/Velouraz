@@ -390,9 +390,15 @@ const LuxuryHeader = () => {
         <nav className="hidden lg:block" style={{ borderTop: `1px solid ${scrolled ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)'}` }}>
           <div className="max-w-[1440px] mx-auto flex justify-center gap-1">
             {navLinks.map((link) => (
-              <div key={link.name} className="relative" onMouseEnter={() => setMegaMenu(link.name)} onMouseLeave={() => setMegaMenu(null)}>
+              <div
+                key={link.name}
+                className="relative"
+                onMouseEnter={() => setMegaMenu(link.name)}
+                onMouseLeave={() => setMegaMenu(null)}
+              >
                 <Link
                   to={link.href}
+                  onClick={() => setMegaMenu(null)}
                   className="flex items-center gap-1.5 px-5 py-2.5 text-[14px] tracking-[0.18em] font-bold uppercase transition-colors"
                   style={{ color: scrolled ? '#2A2623' : 'rgba(255,255,255,0.95)' }}
                 >
@@ -402,6 +408,16 @@ const LuxuryHeader = () => {
                     style={{ background: GOLD, transform: megaMenu === link.name ? 'scaleX(1)' : 'scaleX(0)' }}
                   />
                 </Link>
+
+                {/* Anchored Modern Categories Dropdown Menu */}
+                <AnimatePresence>
+                  {link.dropdownType === 'categories' && megaMenu === link.name && (
+                    <CategoryDropdownMenu
+                      categories={adminCategories}
+                      onClose={() => setMegaMenu(null)}
+                    />
+                  )}
+                </AnimatePresence>
               </div>
             ))}
           </div>
@@ -412,15 +428,6 @@ const LuxuryHeader = () => {
       <AnimatePresence>
         {isSearchOpen && (
           <SearchOverlayModal onClose={() => setIsSearchOpen(false)} />
-        )}
-      </AnimatePresence>
-
-      {/* Category Mega Menu */}
-      <AnimatePresence>
-        {megaMenu && navLinks.find(l => l.name === megaMenu)?.dropdownType === 'categories' && (
-          <div onMouseEnter={() => setMegaMenu('Categories')} onMouseLeave={() => setMegaMenu(null)}>
-            <CategoryDropdownPanel categories={adminCategories} onClose={() => setMegaMenu(null)} />
-          </div>
         )}
       </AnimatePresence>
 
@@ -911,73 +918,70 @@ const SearchOverlayModal = ({ onClose }) => {
   );
 };
 
-const CategoryDropdownPanel = ({ categories = [], onClose }) => {
+const CategoryDropdownMenu = ({ categories = [], onClose }) => {
   return (
     <motion.div
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed left-0 right-0 z-[200] bg-[#0A070D] border-t border-[#C8A97A] border-b border-[#C8A97A]/20 shadow-[0_30px_80px_rgba(0,0,0,0.9)] overflow-hidden"
-      style={{ top: 'var(--header-height, 148px)' }}
+      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 6, scale: 0.98 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 z-[200] w-[270px]"
     >
-      {/* Top Banner Bar */}
-      <div className="border-b border-[#C8A97A]/20 bg-[#0F0B14] px-8 py-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[14px] tracking-[0.22em] font-semibold text-[#C8A97A] uppercase">
-          <Tag size={13} className="text-[#C8A97A]" />
-          <span>Shop By Category • Curated Velouraz Collections</span>
+      <div className="rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E8DFC8] shadow-[0_22px_55px_rgba(20,17,30,0.16)] overflow-hidden">
+        {/* Subtle Header */}
+        <div className="px-4 py-2.5 bg-[#FAF6F0]/90 border-b border-[#EFE8DC] flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#B58E58]">
+            Categories
+          </span>
+          <Link
+            to="/shop"
+            onClick={onClose}
+            className="text-[11px] font-bold uppercase tracking-wider text-[#2e0e43] hover:text-[#B58E58] transition-colors flex items-center gap-1"
+          >
+            <span>All</span>
+            <ArrowRight size={11} />
+          </Link>
         </div>
 
-        <Link
-          to="/shop"
-          onClick={onClose}
-          className="flex items-center gap-1.5 text-[14px] font-bold tracking-[0.2em] uppercase text-[#F0D5A8] hover:text-white transition-colors"
-        >
-          <span>View All Jewellery</span>
-          <ArrowRight size={12} />
-        </Link>
-      </div>
-
-      {/* Categories Grid */}
-      <div className="max-w-[1440px] mx-auto px-8 py-6">
+        {/* Clean Dropdown List */}
         {categories.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 max-h-[60vh] overflow-y-auto pr-1">
+          <div className="p-1.5 max-h-[340px] overflow-y-auto space-y-0.5">
             {categories.map((cat) => (
               <Link
                 key={cat.id || cat.name}
                 to={`/shop?category=${encodeURIComponent(cat.name)}`}
                 onClick={onClose}
-                className="group flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.04] border border-[#C8A97A]/20 hover:border-[#C8A97A] hover:bg-[#C8A97A]/10 transition-all duration-200 text-decoration-none"
+                className="group flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-[#2A2623] hover:bg-[#FAF6F0] hover:text-[#2e0e43] transition-all duration-150 text-decoration-none"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   {cat.image ? (
                     <img
-                      src={getThumbnailUrl(cat.image, 120)}
+                      src={getThumbnailUrl(cat.image, 72)}
                       alt={cat.name}
                       loading="lazy"
                       decoding="async"
                       onError={(e) => handleImageError(e, cat.image)}
-                      className="w-11 h-11 rounded-lg object-cover border border-[#C8A97A]/30 shrink-0 group-hover:scale-105 transition-transform duration-300"
+                      className="w-6 h-6 rounded-full object-cover border border-[#E8DFC8] shrink-0 group-hover:scale-105 transition-transform duration-200"
                     />
                   ) : (
-                    <span className="w-11 h-11 rounded-lg bg-[#1A0829] border border-[#C8A97A]/30 flex items-center justify-center shrink-0">
-                      <Sparkles size={16} className="text-[#C8A97A]" />
+                    <span className="w-6 h-6 rounded-full bg-[#FAF6F0] border border-[#E8DFC8] flex items-center justify-center shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C8A97A]" />
                     </span>
                   )}
-                  <span
-                    className="text-base font-medium text-white group-hover:text-[#F0D5A8] transition-colors truncate"
-                    style={{ fontFamily: NAV_SERIF }}
-                  >
+                  <span className="text-sm font-medium tracking-wide truncate">
                     {cat.name}
                   </span>
                 </div>
-                <ArrowRight size={14} className="text-[#C8A97A] opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
+                <ArrowRight
+                  size={13}
+                  className="text-[#B58E58] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150 shrink-0"
+                />
               </Link>
             ))}
           </div>
         ) : (
-          <div className="py-8 text-center">
-            <p className="text-sm text-[#C5B39A] font-serif">No categories found. Browse our complete boutique in Shop.</p>
+          <div className="px-4 py-5 text-center">
+            <p className="text-xs text-[#7B6D63]">No categories uploaded yet.</p>
           </div>
         )}
       </div>
