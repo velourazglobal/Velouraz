@@ -200,8 +200,8 @@ export const generateInvoicePDF = (order) => {
           <div class="card">
             <div class="card-title">Merchant Details</div>
             <div class="info-row"><strong>Merchant:</strong> VELOURAZ</div>
-            <div class="info-row"><strong>Support Email:</strong> contact@velouraz.in</div>
-            <div class="info-row"><strong>Website:</strong> www.velouraz.in</div>
+            <div class="info-row"><strong>Support Email:</strong> contact@thevelouraz.com</div>
+            <div class="info-row"><strong>Website:</strong> thevelouraz.com</div>
             <div class="info-row" style="margin-top: 8px;"><strong>Payment Method:</strong> ${paymentMethodText}</div>
             <div class="info-row"><strong>Payment Status:</strong> <span style="font-weight: 700; color: ${paymentStatusText.toLowerCase() === "paid" ? "#059669" : "#D97706"};">${paymentStatusText}</span></div>
           </div>
@@ -248,7 +248,7 @@ export const generateInvoicePDF = (order) => {
         </div>
 
         <div class="footer">
-          <p>Thank you for shopping with VELOURAZ. For support or queries regarding your order, please email <strong>contact@velouraz.in</strong>.</p>
+          <p>Thank you for shopping with VELOURAZ. For support or queries regarding your order, please email <strong>contact@thevelouraz.com</strong>.</p>
           <p>© ${new Date().getFullYear()} VELOURAZ. All rights reserved.</p>
         </div>
 

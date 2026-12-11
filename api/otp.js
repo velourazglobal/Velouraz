@@ -1,5 +1,9 @@
 import crypto from "crypto";
-import { sendMailWithFallback } from "../server-utils/mailer.js";
+import {
+  sendMailWithFallback,
+  getNoReplyFromAddress,
+  BRAND_SUPPORT_EMAIL,
+} from "../server-utils/mailer.js";
 import {
   db,
   doc,
@@ -215,11 +219,11 @@ export default async function handler(req, res) {
       lastSentAt: now,
     });
 
-    const smtpUser = process.env.SMTP_USER;
-    const fromAddress = process.env.SMTP_FROM || (smtpUser ? `"Velouraz" <${smtpUser}>` : '');
+    const fromAddress = getNoReplyFromAddress("VELOURAZ");
 
     const mailOptions = {
       from: fromAddress,
+      replyTo: BRAND_SUPPORT_EMAIL,
       to: cleanEmail,
       subject: `${otp} is your Velouraz Verification Code`,
       html: `

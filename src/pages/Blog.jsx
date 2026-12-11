@@ -54,12 +54,12 @@ const Blog = () => {
       "@context": "https://schema.org",
       "@type": "Blog",
       "name": "The Velouraz Journal",
-      "url": "https://www.velouraz.in/blog",
+      "url": "https://thevelouraz.com/blog",
       "description": "Artisanal stories, high jewellery heritage, global inspirations and exclusive styling perspectives.",
       "publisher": {
         "@type": "Organization",
         "name": "Velouraz",
-        "logo": { "@type": "ImageObject", "url": "https://www.velouraz.in/img/logo.png" }
+        "logo": { "@type": "ImageObject", "url": "https://thevelouraz.com/img/logo.png" }
       }
     }
   });

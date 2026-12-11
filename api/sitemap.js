@@ -12,7 +12,7 @@
  * Required env vars: VITE_FIREBASE_PROJECT_ID, VITE_SITE_URL
  */
 
-const SITE_URL = process.env.VITE_SITE_URL || 'https://www.velouraz.in';
+const SITE_URL = process.env.VITE_SITE_URL || 'https://thevelouraz.com';
 const FIREBASE_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID;
 
 if (!FIREBASE_PROJECT_ID) {

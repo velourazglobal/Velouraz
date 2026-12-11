@@ -85,6 +85,7 @@ import StockNotificationsManager from "../Admin/components/StockNotificationsMan
 import AdminProfile from "../Admin/components/AdminProfile";
 import AdminsTable from "./components/AdminsTable";
 import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct, sortNewestProducts } from "../../services/productService";
+import { isConfirmedPaidOrder, isActiveRevenueOrder } from "../../utils/orderLifecycle";
 
 // Chart.js imports
 import { Chart as ChartJS, ArcElement, CategoryScale, Filler, Legend, LineElement, LinearScale, PointElement, Tooltip } from "chart.js";
@@ -126,18 +127,8 @@ const sortNewest = (rows) => [...rows].sort((a, b) => {
   return toMillis(b.createdAt || b.orderDate || b.date) - toMillis(a.createdAt || a.orderDate || a.date);
 });
 
-// Helper to verify if an order has confirmed payment
-export const isPaidOrder = (order) => {
-  if (!order) return false;
-  const payStatus = String(order.paymentStatus || "").trim().toUpperCase();
-  if (payStatus === "PAID" || payStatus === "SUCCESS" || payStatus === "CAPTURED") return true;
-  const ordStatus = String(order.orderStatus || order.status || "").trim().toUpperCase();
-  if (ordStatus === "CONFIRMED" || ordStatus === "PROCESSING" || ordStatus === "SHIPPED" || ordStatus === "DELIVERED") {
-    // If order is confirmed/shipped/delivered and not explicitly failed or pending COD
-    if (payStatus !== "FAILED" && payStatus !== "PENDING" && payStatus !== "UNPAID") return true;
-  }
-  return false;
-};
+// Re-export shared confirmed-order predicate
+export const isPaidOrder = isConfirmedPaidOrder;
 
 const SuperAdmin = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -168,7 +159,7 @@ const SuperAdmin = () => {
   const [productViewMode, setProductViewMode] = useState("active");
 
   const [users, setUsers] = useState([]);
-  const [orders, setOrders] = useState([]);
+  const [allOrders, setAllOrders] = useState([]);
   const [adminsList, setAdminsList] = useState([]);
   const [superAdminsList, setSuperAdminsList] = useState([]);
 
@@ -282,9 +273,8 @@ const SuperAdmin = () => {
     });
 
     const snapOrders = onSnapshot(collection(db, "orders"), (snapshot) => {
-      const allOrders = sortNewest(snapshot.docs.map((d) => ({ ...d.data(), id: d.id })));
-      // Show only confirmed paid orders in Super Admin panel
-      setOrders(allOrders.filter(isPaidOrder));
+      const sorted = sortNewest(snapshot.docs.map((d) => ({ ...d.data(), id: d.id })));
+      setAllOrders(sorted);
     });
 
     const snapAdmins = onSnapshot(collection(db, "admins"), (snapshot) => {
@@ -328,12 +318,18 @@ const SuperAdmin = () => {
     setTrashedProducts(rows.filter((p) => p.deleted === true));
   };
 
-  // ─── Revenue & Calculations ────────────────────────────────────────────────
+  // ─── Revenue & Order Partition Calculations ────────────────────────────────
+  const orders = useMemo(() => allOrders.filter(isPaidOrder), [allOrders]);
+  const activeConfirmedOrders = useMemo(() => allOrders.filter(isActiveRevenueOrder), [allOrders]);
+  const pendingAttemptOrders = useMemo(() => allOrders.filter((o) => !isPaidOrder(o)), [allOrders]);
+
   const grossRevenue = useMemo(() => {
-    return orders
-      .filter((o) => (o.status || o.orderStatus) !== "Cancelled")
-      .reduce((sum, o) => sum + Number(o.total || o.totalAmount || 0), 0);
-  }, [orders]);
+    return activeConfirmedOrders.reduce((sum, o) => {
+      const orderAmt = Number(o.totalAmount ?? o.total ?? 0);
+      const refunded = Number(o.refundedAmountTotal || 0);
+      return sum + Math.max(0, orderAmt - refunded);
+    }, 0);
+  }, [activeConfirmedOrders]);
 
   const profitMargin = useMemo(() => {
     return products.reduce((sum, p) => {
@@ -458,9 +454,7 @@ const SuperAdmin = () => {
     let periodCount = 0;
 
     if (graphMetric === "orders") {
-      const validOrders = orders.filter(
-        (o) => (o.status || o.orderStatus) !== "Cancelled"
-      );
+      const validOrders = activeConfirmedOrders;
 
       if (chartRangeMode === "14days") {
         const dates = Array.from({ length: 14 }, (_, i) => {
@@ -708,7 +702,7 @@ const SuperAdmin = () => {
       periodTotal,
       periodCount
     };
-  }, [orders, products, graphMetric, chartRangeMode, selectedMonth, selectedYear, customStartDate, customEndDate]);
+  }, [activeConfirmedOrders, products, graphMetric, chartRangeMode, selectedMonth, selectedYear, customStartDate, customEndDate]);
 
   const lineChartData = {
     labels: chartData.labels,
@@ -789,15 +783,15 @@ const SuperAdmin = () => {
               <div className={`p-5 rounded-2xl border shadow-sm ${isDarkMode ? "bg-[#1e2230] border-slate-700/60 text-white" : "bg-white border-slate-100 text-slate-900"}`}>
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className={`text-base font-bold uppercase tracking-wider ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>Total Orders</p>
-                    <p className="text-2xl font-bold mt-2">{orders.length}</p>
+                    <p className={`text-base font-bold uppercase tracking-wider ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>Confirmed Orders</p>
+                    <p className="text-2xl font-bold mt-2">{activeConfirmedOrders.length}</p>
                   </div>
                   <span className="p-3 rounded-xl bg-blue-50 text-blue-600">
                     <ShoppingBag size={20} />
                   </span>
                 </div>
                 <div className="flex items-center gap-1 mt-3 text-base text-blue-600 font-semibold">
-                  <span>Across all users</span>
+                  <span>{pendingAttemptOrders.length} attempted / pending checkout</span>
                 </div>
               </div>
 
@@ -1037,15 +1031,15 @@ const SuperAdmin = () => {
 
       case "Orders": {
         const orderCards = [
-          { label: "Confirmed Orders", value: orders.length, hint: "Paid platform orders", icon: ShoppingBag, color: "blue" },
+          { label: "Confirmed Orders", value: activeConfirmedOrders.length, hint: "Paid verified orders", icon: ShoppingBag, color: "blue" },
+          { label: "Pending / Attempted", value: pendingAttemptOrders.length, hint: "Incomplete checkouts", icon: Activity, color: "crimson" },
           { label: "Gross Revenue", value: `₹${grossRevenue.toLocaleString("en-IN")}`, hint: "Confirmed order total", icon: TrendingUp, color: "green" },
-          { label: "Active Products", value: products.length, hint: "Live catalogue", icon: Package, color: "crimson" },
           { label: "Registered Users", value: users.length, hint: "Customer accounts", icon: Users, color: "blue" },
         ];
         return (
           <>
             <MetricCards cards={orderCards} />
-            <OrdersTable key="orders-all" orders={orders} initialView="all" />
+            <OrdersTable key="orders-all" orders={allOrders} initialView="confirmed" />
           </>
         );
       }
@@ -1155,7 +1149,7 @@ const SuperAdmin = () => {
                 <div className={`p-4 rounded-xl border ${isDarkMode ? "border-slate-700 bg-slate-900/40" : "border-slate-100 bg-slate-50"}`}>
                   <p className={`text-base font-bold ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>Average Order Invoice</p>
                   <p className="text-2xl font-bold mt-1">
-                    ₹{orders.length ? Math.round(grossRevenue / orders.length).toLocaleString("en-IN") : 0}
+                    ₹{activeConfirmedOrders.length ? Math.round(grossRevenue / activeConfirmedOrders.length).toLocaleString("en-IN") : 0}
                   </p>
                 </div>
               </div>

@@ -17,7 +17,7 @@ const useSEO = ({
     structuredData = null,
 }) => {
     useEffect(() => {
-        const siteBase = 'https://www.velouraz.in';
+        const siteBase = 'https://thevelouraz.com';
         const fullTitle = title
             ? `${title} | Velouraz`
             : 'Velouraz - Globally Curated Jewellery for the Modern Woman';

@@ -471,13 +471,13 @@ const Shop = () => {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
       "name": seoTitle,
-      "url": "https://www.velouraz.in/shop",
+      "url": "https://thevelouraz.com/shop",
       "description": seoDescription,
       "breadcrumb": {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.velouraz.in/" },
-          { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://www.velouraz.in/shop" }
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://thevelouraz.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://thevelouraz.com/shop" }
         ]
       }
     }

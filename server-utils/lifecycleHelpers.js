@@ -13,7 +13,11 @@ import {
   verifyCustomerOrAdminToken,
   maskEmail,
 } from "./firebaseServer.js";
-import { sendMailWithFallback } from "./mailer.js";
+import {
+  sendMailWithFallback,
+  getOrderFromAddress,
+  BRAND_SUPPORT_EMAIL,
+} from "./mailer.js";
 
 export function setCorsHeaders(res) {
   res.setHeader("Access-Control-Allow-Credentials", "true");
@@ -349,9 +353,17 @@ export async function dispatchOrderConfirmationEmailsUnified(order = {}, source 
 
   const smtpUser = (process.env.SMTP_USER || "").trim();
   const smtpPass = (process.env.SMTP_PASS || "").trim();
-  const adminEmail = sanitizeEmailHeader(
-    process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || smtpUser || "admin@velouraz.in"
+  const OWNER_NOTIFICATION_EMAIL = "contact@thevelouraz.com";
+  const configuredAdminEmail = sanitizeEmailHeader(
+    process.env.OWNER_ORDER_EMAIL || process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || ""
   );
+  const adminRecipients = Array.from(
+    new Set(
+      [OWNER_NOTIFICATION_EMAIL, configuredAdminEmail]
+        .map((e) => String(e || "").trim().toLowerCase())
+        .filter((e) => e && e.includes("@"))
+    )
+  ).join(", ");
 
   const canonicalId = String(order.orderNumber || order.id || "").replace(/[^a-zA-Z0-9_-]/g, "_");
   const logRef = canonicalId ? doc(db, "notificationLogs", `order_email_${canonicalId}`) : null;
@@ -408,8 +420,56 @@ export async function dispatchOrderConfirmationEmailsUnified(order = {}, source 
   const totalFormatted = `₹${totalVal.toLocaleString("en-IN")}`;
   const addressFormatted = escapeHtml(
     order.shippingAddress?.fullAddress ||
-      `${order.shippingAddress?.address || ""}, ${order.shippingAddress?.city || ""} - ${order.shippingAddress?.pincode || ""}`
+      `${order.shippingAddress?.flat ? order.shippingAddress.flat + ", " : ""}${order.shippingAddress?.address || ""}, ${order.shippingAddress?.city || ""}${order.shippingAddress?.state ? ", " + order.shippingAddress.state : ""} - ${order.shippingAddress?.pincode || ""}`
   );
+  const customerPhone = escapeHtml(order.phone || order.shippingAddress?.phone || "N/A");
+  const giftNoteHtml = order.giftMessage
+    ? `<p style="margin:6px 0;color:#811331;"><strong>Gift Message:</strong> ${escapeHtml(order.giftMessage)}</p>`
+    : "";
+  const couponCode = order.couponDetails?.code ? ` (${escapeHtml(order.couponDetails.code)})` : "";
+  const ownerOrderHtml = `
+    <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #14111E; border: 1px solid #E5D7C5; border-radius: 12px;">
+      <div style="border-bottom: 2px solid #811331; padding-bottom: 12px; margin-bottom: 16px;">
+        <h2 style="margin: 0; color: #811331; font-size: 20px;">A New Order Received — VELOURAZ</h2>
+        <p style="margin: 4px 0 0 0; color: #666; font-size: 13px;">Order Reference: <strong>#${orderId}</strong></p>
+      </div>
+      <div style="background: #FAF6F0; padding: 14px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 14px;">
+        <p style="margin: 4px 0;"><strong>Customer Name:</strong> ${customerName}</p>
+        <p style="margin: 4px 0;"><strong>Phone:</strong> ${customerPhone}</p>
+        <p style="margin: 4px 0;"><strong>Email:</strong> ${escapeHtml(customerEmail)}</p>
+        <p style="margin: 4px 0;"><strong>Shipping Address:</strong> ${addressFormatted}</p>
+        <p style="margin: 4px 0;"><strong>Payment Method:</strong> ${escapeHtml(String(order.paymentMethod || "RAZORPAY").toUpperCase())} (${escapeHtml(String(order.paymentStatus || "PAID").toUpperCase())})</p>
+        <p style="margin: 4px 0;"><strong>Payment / Transaction ID:</strong> ${escapeHtml(order.razorpayPaymentId || "Verified")}</p>
+        ${giftNoteHtml}
+      </div>
+      <h3 style="font-size: 15px; margin: 0 0 8px 0;">Ordered Items</h3>
+      <table width="100%" cellpadding="8" cellspacing="0" style="border-collapse: collapse; margin-bottom: 14px; font-size: 13px; border: 1px solid #eee;">
+        <thead>
+          <tr style="background: #14111E; color: #fff;">
+            <th align="left">Product</th>
+            <th align="center">Qty</th>
+            <th align="right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(order.items || [])
+            .map(
+              (item) => `<tr style="border-bottom:1px solid #eee;">
+                <td><strong>${escapeHtml(item.name || "Jewellery Item")}</strong>${item.size ? ` (Size: ${escapeHtml(item.size)})` : ""}${item.metal ? ` [${escapeHtml(item.metal)}]` : ""}</td>
+                <td align="center">${Number(item.quantity || 1)}</td>
+                <td align="right">₹${(Number(item.price || 0) * (Number(item.quantity) || 1)).toLocaleString("en-IN")}</td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+      <table width="100%" cellpadding="4" cellspacing="0" style="font-size: 14px;">
+        <tr><td style="color:#666;">Subtotal:</td><td align="right">${subtotalFormatted}</td></tr>
+        <tr><td style="color:#666;">Delivery Charges:</td><td align="right">${shippingFormatted}</td></tr>
+        ${discountFormatted ? `<tr><td style="color:#15803d;">Discount${couponCode}:</td><td align="right" style="color:#15803d;">${discountFormatted}</td></tr>` : ""}
+        <tr><td style="font-weight:bold; font-size:16px; border-top:1px solid #ddd; padding-top:8px;">Total Paid:</td><td align="right" style="font-weight:bold; font-size:16px; color:#811331; border-top:1px solid #ddd; padding-top:8px;">${totalFormatted}</td></tr>
+      </table>
+    </div>`;
   const itemsHtml = (order.items || [])
     .map(
       (item) => `
@@ -444,6 +504,7 @@ export async function dispatchOrderConfirmationEmailsUnified(order = {}, source 
                 <tr><td style="color:#fff;font-weight:bold;padding-top:8px;">Total Paid:</td><td style="color:#d4af37;font-weight:bold;text-align:right;padding-top:8px;">${totalFormatted}</td></tr>
               </table>
               <p style="font-size:12px;color:#8a8292;margin-top:16px;">Delivery Address: ${addressFormatted}</p>
+              <p style="font-size:12px;color:#8a8292;margin-top:14px;">Need assistance? Reply to this email or write to <a href="mailto:${BRAND_SUPPORT_EMAIL}" style="color:#d4af37;text-decoration:none;">${BRAND_SUPPORT_EMAIL}</a>.</p>
             </td></tr>
           </table>
         </td></tr>
@@ -451,8 +512,8 @@ export async function dispatchOrderConfirmationEmailsUnified(order = {}, source 
     </body>
     </html>`;
 
-  const fromAddress =
-    process.env.SMTP_FROM || (smtpUser ? `"VELOURAZ" <${smtpUser}>` : '"VELOURAZ" <orders@velouraz.in>');
+  const customerFromAddress = getOrderFromAddress("VELOURAZ");
+  const ownerFromAddress = getOrderFromAddress("VELOURAZ Orders");
 
   let sent = false;
   let errorMsg = "";
@@ -460,18 +521,20 @@ export async function dispatchOrderConfirmationEmailsUnified(order = {}, source 
     const results = await Promise.race([
       Promise.allSettled([
         sendMailWithFallback({
-          from: fromAddress,
+          from: customerFromAddress,
+          replyTo: BRAND_SUPPORT_EMAIL,
           to: customerEmail,
           subject: `Payment Confirmed — Order #${orderId} | VELOURAZ`,
           html: emailHtml,
         }),
-        ...(smtpUser && smtpPass && adminEmail
+        ...(smtpUser && smtpPass && adminRecipients
           ? [
               sendMailWithFallback({
-                from: fromAddress,
-                to: adminEmail,
-                subject: `[PAID ORDER] #${orderId} - ${totalFormatted}`,
-                html: `<p><strong>Order #${orderId}</strong> confirmed (${totalFormatted}) for ${customerName} (${maskEmail(customerEmail)}).</p>`,
+                from: ownerFromAddress,
+                replyTo: customerEmail,
+                to: adminRecipients,
+                subject: `A New Order Received — #${orderId} (${totalFormatted}) | VELOURAZ`,
+                html: ownerOrderHtml,
               }),
             ]
           : []),
@@ -867,10 +930,7 @@ export async function sendDeduplicatedLifecycleEmail({
   }
 
   const tpl = builder(context);
-  const smtpUser = process.env.SMTP_USER;
-  const fromAddress =
-    process.env.SMTP_FROM ||
-    (smtpUser ? `"VELOURAZ" <${smtpUser}>` : '"VELOURAZ" <contact@velouraz.in>');
+  const fromAddress = getOrderFromAddress("VELOURAZ");
 
   const detailsRows = (tpl.details || [])
     .map(
@@ -906,7 +966,7 @@ export async function sendDeduplicatedLifecycleEmail({
                   </div>
                   <p style="font-size: 13px; color: #8a8292; line-height: 1.5; margin: 0;">
                     Need assistance? Reply to this email or contact our concierge at
-                    <a href="mailto:contact@velouraz.in" style="color: #d4af37; text-decoration: none;">contact@velouraz.in</a>
+                    <a href="mailto:contact@thevelouraz.com" style="color: #d4af37; text-decoration: none;">contact@thevelouraz.com</a>
                     or WhatsApp +91 83494 40045.
                   </p>
                 </td>
@@ -930,6 +990,7 @@ export async function sendDeduplicatedLifecycleEmail({
     await Promise.race([
       sendMailWithFallback({
         from: fromAddress,
+        replyTo: BRAND_SUPPORT_EMAIL,
         to: cleanEmail,
         subject: tpl.subject,
         html,

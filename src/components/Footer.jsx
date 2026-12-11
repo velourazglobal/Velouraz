@@ -55,7 +55,7 @@ const Footer = () => {
     },
     {
       icon: <RefreshCw className="w-5 h-5 text-[#B89355]" />,
-      title: "7-Day Easy Replacement",
+      title: "5-Day Easy Replacement",
       subtitle: "Hassle-Free Quality Assurance"
     },
     {
@@ -122,10 +122,10 @@ const Footer = () => {
                   Atelier Concierge
                 </p>
                 <a
-                  href="mailto:contact@velouraz.in"
+                  href="mailto:contact@thevelouraz.com"
                   className="text-base text-[#2A2623] hover:text-[#B89355] transition-colors duration-300 font-serif flex items-center gap-1.5 inline-flex font-semibold"
                 >
-                  contact@velouraz.in <ArrowUpRight className="w-4 h-4 text-[#B89355]" />
+                  contact@thevelouraz.com <ArrowUpRight className="w-4 h-4 text-[#B89355]" />
                 </a>
               </div>
 

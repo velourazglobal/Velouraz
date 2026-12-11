@@ -21,7 +21,7 @@ const FAQ_DATA = [
     },
     {
         question: "What is your return and exchange policy for online orders?",
-        answer: "We offer a hassle-free 7-day return and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly."
+        answer: "We offer a hassle-free 5-Day return and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly."
     }
 ];
 

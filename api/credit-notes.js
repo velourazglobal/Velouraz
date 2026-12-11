@@ -36,9 +36,9 @@ function getSellerInfo() {
     stateCode: "23",
     gstin: hasValidGstin ? gstin : "",
     hasValidGstin,
-    email: "contact@velouraz.in",
+    email: "contact@thevelouraz.com",
     phone: "+91 83494 40045",
-    website: "www.velouraz.in",
+    website: "thevelouraz.com",
   };
 }
 

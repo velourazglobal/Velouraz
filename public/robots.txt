@@ -30,7 +30,7 @@ Allow: /terms-and-conditions
 Allow: /product/
 
 # Sitemap — dynamically generated, always up-to-date
-Sitemap: https://www.velouraz.in/sitemap.xml
+Sitemap: https://thevelouraz.com/sitemap.xml
 
 # Crawl delay for polite crawling
 Crawl-delay: 1

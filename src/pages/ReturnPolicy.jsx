@@ -111,6 +111,7 @@ const ReturnPolicy = () => {
                   "Unworn and unused.",
                   "In its original condition.",
                   "Returned with the original packaging, tags and accessories, where applicable.",
+                  "Shipping charges for replacement orders shall be borne by the customer.",
                   "A video showing the defect of the product.",
                   "Accompanied by the original order details."
                 ].map((item, i) => (
@@ -137,7 +138,7 @@ const ReturnPolicy = () => {
                 <p>Please contact velouraz within [48 hours / 3 days] of delivery if you receive a damaged, defective or incorrect product.</p>
                 <p className="font-medium text-[#2A2623]">To raise a return request, contact:</p>
                 <div className="bg-white/60 p-4 rounded-xl border border-[#D8CBBE]/30 space-y-1 text-sm sm:text-base">
-                  <p><strong className="text-[#2A2623]">Email:</strong> contact@velouraz.in</p>
+                  <p><strong className="text-[#2A2623]">Email:</strong> contact@thevelouraz.com</p>
                   <p><strong className="text-[#2A2623]">WhatsApp/Phone:</strong> +91 83494 40045</p>
                 </div>
                 <p className="font-medium text-[#2A2623]">Please provide your:</p>
@@ -319,10 +320,10 @@ const ReturnPolicy = () => {
               <div className="bg-white rounded-3xl p-8 border border-[#D8CBBE]/30 shadow-sm space-y-4 max-w-xl">
                 <h3 className="text-[#2A2623] font-serif font-bold text-xl border-b border-[#D8CBBE]/20 pb-3">velouraz</h3>
                 <div className="space-y-3 text-sm sm:text-base">
-                  <p className="flex items-center gap-3"><Mail size={16} className="text-[#2e0e43] shrink-0" /><strong className="text-[#2A2623]">Email:</strong> contact@velouraz.in</p>
+                  <p className="flex items-center gap-3"><Mail size={16} className="text-[#2e0e43] shrink-0" /><strong className="text-[#2A2623]">Email:</strong> contact@thevelouraz.com</p>
                   <p className="flex items-center gap-3"><Phone size={16} className="text-[#2e0e43] shrink-0" /><strong className="text-[#2A2623]">Phone/WhatsApp:</strong> +91 83494 40045</p>
                   <p className="flex items-start gap-3"><MapPin size={16} className="text-[#2e0e43] shrink-0 mt-1" /><strong className="text-[#2A2623] shrink-0">Business Address:</strong> 783 Khatiwala tank, Indore 452014</p>
-                  <p className="flex items-center gap-3"><Globe size={16} className="text-[#2e0e43] shrink-0" /><strong className="text-[#2A2623]">Website:</strong> velouraz.in</p>
+                  <p className="flex items-center gap-3"><Globe size={16} className="text-[#2e0e43] shrink-0" /><strong className="text-[#2A2623]">Website:</strong> thevelouraz.com</p>
                 </div>
               </div>
             </section>

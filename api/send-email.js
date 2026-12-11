@@ -1,4 +1,9 @@
-import { sendMailWithFallback } from "../server-utils/mailer.js";
+import {
+  sendMailWithFallback,
+  getOrderFromAddress,
+  getNoReplyFromAddress,
+  BRAND_SUPPORT_EMAIL,
+} from "../server-utils/mailer.js";
 import {
   db,
   doc,
@@ -34,7 +39,7 @@ const formatItemsHtml = (items = []) => {
       (item) => `
       <tr style="border-bottom: 1px solid #2e2633;">
         <td style="padding: 14px; color: #ffffff; font-size: 14px;">
-          <strong>${item.name || item.title || "Jewellery Item"}</strong>
+          <strong>${escapeHtml(item.name || item.title || "Jewellery Item")}</strong>
         </td>
         <td style="padding: 14px; color: #b5adc0; font-size: 14px; text-align: center;">
           ${item.quantity || 1}
@@ -109,7 +114,7 @@ export default async function handler(req, res) {
     const adminId = body?.adminId || "";
     const displayName = body?.displayName || adminId;
     const password = body?.password || "";
-    const loginUrl = body?.loginUrl || "https://velouraz.in/admin";
+    const loginUrl = body?.loginUrl || "https://thevelouraz.com/admin";
 
     if (!cleanEmail || !cleanEmail.includes("@")) {
       return res.status(400).json({
@@ -126,13 +131,11 @@ export default async function handler(req, res) {
     }
 
     try {
-      const smtpUser = process.env.SMTP_USER;
-      const fromAddress =
-        process.env.SMTP_FROM ||
-        (smtpUser ? `"Velouraz" <${smtpUser}>` : '"Velouraz Admin Control" <admin@velouraz.in>');
+      const fromAddress = getNoReplyFromAddress("VELOURAZ");
 
       const mailOptions = {
         from: fromAddress,
+        replyTo: BRAND_SUPPORT_EMAIL,
         to: cleanEmail,
         subject: `Velouraz Admin Portal - Login Credentials for ${displayName}`,
         html: `
@@ -265,12 +268,11 @@ export default async function handler(req, res) {
     const estDelivery = escapeHtml(shippingData.estimatedDeliveryDate || shippingData.estimatedDelivery || shippingData.shipping?.estimatedDeliveryDate || "3-5 Business Days");
     const trackingUrl = escapeHtml(shippingData.trackingUrl || shippingData.shipping?.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`);
 
-    const fromAddress =
-      process.env.SMTP_FROM ||
-      (smtpUser ? `"Velouraz Logistics" <${smtpUser}>` : '"Velouraz Dispatch" <dispatch@velouraz.in>');
+    const fromAddress = getOrderFromAddress("VELOURAZ");
 
     const shippingMailOptions = {
       from: fromAddress,
+      replyTo: BRAND_SUPPORT_EMAIL,
       to: cleanCustomerEmail,
       subject: `Your Velouraz Order #${orderId} Has Been Dispatched! (AWB: ${awbCode})`,
       html: `
@@ -467,7 +469,7 @@ export default async function handler(req, res) {
           </table>
         </div>
         <p style="font-size: 13px; color: #8a8292; line-height: 1.5;">
-          If you believe this was in error, please reply to this email or contact our customer concierge at care@velouraz.in.
+          If you believe this was in error, please reply to this email or contact our customer concierge at contact@thevelouraz.com.
         </p>
       `;
     } else if (subType === "REVERSE_SCHEDULED") {
@@ -530,12 +532,11 @@ export default async function handler(req, res) {
       `;
     }
 
-    const fromAddress =
-      process.env.SMTP_FROM ||
-      (smtpUser ? `"Velouraz Concierge" <${smtpUser}>` : '"Velouraz Client Services" <care@velouraz.in>');
+    const fromAddress = getOrderFromAddress("VELOURAZ");
 
     const replacementMailOptions = {
       from: fromAddress,
+      replyTo: BRAND_SUPPORT_EMAIL,
       to: cleanCustomerEmail,
       subject,
       html: `
@@ -672,7 +673,17 @@ export default async function handler(req, res) {
 
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
-  const adminEmail = process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || smtpUser || "admin@velouraz.com";
+  const OWNER_NOTIFICATION_EMAIL = "contact@thevelouraz.com";
+  const configuredAdmin = sanitizeEmailHeader(
+    process.env.OWNER_ORDER_EMAIL || process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || ""
+  );
+  const ownerRecipients = Array.from(
+    new Set(
+      [OWNER_NOTIFICATION_EMAIL, configuredAdmin]
+        .map((e) => String(e || "").trim().toLowerCase())
+        .filter((e) => e && e.includes("@"))
+    )
+  ).join(", ");
 
   if (!smtpUser || !smtpPass) {
     console.warn(`[DEV MODE] SMTP not configured in .env. Simulated order email for Order #${orderLookupId}`);
@@ -683,24 +694,28 @@ export default async function handler(req, res) {
     });
   }
 
-  const orderId = orderLookupId || "VEL-" + Math.floor(100000 + Math.random() * 900000);
-  const customerName = escapeHtml(orderData.customerName || orderData.shippingAddress?.name || "Valued Customer");
-  const orderDateFormatted = new Date(orderData.orderDate || Date.now()).toLocaleDateString("en-IN", {
+  const srcOrder = verifiedOrderRecord ? { ...verifiedOrderRecord, ...orderData } : orderData;
+  const orderId = sanitizeEmailHeader(
+    srcOrder.orderNumber || orderLookupId || "VEL-" + Math.floor(100000 + Math.random() * 900000)
+  );
+  const customerName = escapeHtml(srcOrder.customerName || srcOrder.shippingAddress?.name || "Valued Customer");
+  const orderDateFormatted = new Date(srcOrder.orderDate || Date.now()).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
     day: "numeric",
   });
   
   // Calculate Subtotal, Delivery Charges, and Discount
-  const itemsTotal = (orderData.items || []).reduce(
+  const orderItems = Array.isArray(orderData.items) && orderData.items.length > 0 ? orderData.items : (srcOrder.items || []);
+  const itemsTotal = orderItems.reduce(
     (acc, item) => acc + Number(item.price || 0) * Number(item.quantity || 1),
     0
   );
-  const subtotal = Number(orderData.subtotal !== undefined ? orderData.subtotal : (itemsTotal || orderData.total || 0));
-  const discountAmount = Number(orderData.discountAmount || 0);
-  const totalVal = Number(orderData.totalAmount || orderData.total || (subtotal - discountAmount));
-  const shippingFee = orderData.shippingFee !== undefined
-    ? Number(orderData.shippingFee)
+  const subtotal = Number(srcOrder.subtotal !== undefined ? srcOrder.subtotal : (itemsTotal || srcOrder.total || 0));
+  const discountAmount = Number(srcOrder.discountAmount || 0);
+  const totalVal = Number(srcOrder.totalAmount || srcOrder.total || (subtotal - discountAmount));
+  const shippingFee = srcOrder.shippingFee !== undefined
+    ? Number(srcOrder.shippingFee)
     : Math.max(0, totalVal - (subtotal - discountAmount));
 
   const subtotalFormatted = `₹${subtotal.toLocaleString("en-IN")}`;
@@ -708,13 +723,14 @@ export default async function handler(req, res) {
   const discountFormatted = discountAmount > 0 ? `- ₹${discountAmount.toLocaleString("en-IN")}` : null;
   const totalFormatted = `₹${totalVal.toLocaleString("en-IN")}`;
   const addressFormatted =
-    orderData.shippingAddress?.fullAddress ||
-    `${orderData.shippingAddress?.address || ""}, ${orderData.shippingAddress?.city || ""} - ${orderData.shippingAddress?.pincode || ""}`;
-  const paymentMethod = (orderData.paymentMethod || "online").toUpperCase();
-  const paymentStatus = orderData.paymentStatus || "Paid";
+    srcOrder.shippingAddress?.fullAddress ||
+    `${srcOrder.shippingAddress?.address || ""}, ${srcOrder.shippingAddress?.city || ""} - ${srcOrder.shippingAddress?.pincode || ""}`;
+  const paymentMethod = (srcOrder.paymentMethod || "online").toUpperCase();
+  const paymentStatus = srcOrder.paymentStatus || "Paid";
 
   const customerMailOptions = {
-    from: process.env.SMTP_FROM || `"Velouraz" <${smtpUser}>`,
+    from: getOrderFromAddress("VELOURAZ"),
+    replyTo: BRAND_SUPPORT_EMAIL,
     to: customerEmail,
     subject: `Order Confirmation #${orderId} - VELOURAZ`,
     html: `
@@ -758,7 +774,7 @@ export default async function handler(req, res) {
                         </tr>
                       </thead>
                       <tbody>
-                        ${formatItemsHtml(orderData.items)}
+                        ${formatItemsHtml(orderItems)}
                       </tbody>
                     </table>
 
@@ -787,14 +803,14 @@ export default async function handler(req, res) {
 
                     <div style="margin-top: 30px; padding: 20px; background: #1e1921; border-radius: 8px;">
                       <h4 style="margin: 0 0 8px 0; font-size: 14px; color: #ffffff;">Shipping Address</h4>
-                      <p style="margin: 0; font-size: 14px; color: #b5adc0; line-height: 1.5;">${addressFormatted}</p>
+                      <p style="margin: 0; font-size: 14px; color: #b5adc0; line-height: 1.5;">${escapeHtml(addressFormatted)}</p>
                     </div>
                   </td>
                 </tr>
                 <tr>
                   <td align="center" style="border-top: 1px solid #2e2633; margin-top: 30px; padding-top: 25px;">
                     <p style="font-size: 14px; color: #8a8292; margin: 0;">
-                      Need assistance? Reply to this email or contact support at ${adminEmail}.
+                      Need assistance? Reply to this email or contact support at ${BRAND_SUPPORT_EMAIL}.
                     </p>
                     <p style="font-size: 14px; color: #6b6374; margin-top: 14px;">
                       © ${new Date().getFullYear()} VELOURAZ. All rights reserved.
@@ -810,26 +826,31 @@ export default async function handler(req, res) {
     `,
   };
 
+  const customerPhone = escapeHtml(srcOrder.phone || srcOrder.shippingAddress?.phone || "N/A");
   const adminMailOptions = {
-    from: process.env.SMTP_FROM || `"Velouraz Orders" <${smtpUser}>`,
-    to: adminEmail,
-    subject: `🚨 NEW ORDER RECEIVED: #${orderId} (${totalFormatted})`,
+    from: getOrderFromAddress("VELOURAZ Orders"),
+    replyTo: customerEmail,
+    to: ownerRecipients,
+    subject: `A New Order Received — #${orderId} (${totalFormatted}) | VELOURAZ`,
     html: `
-      <div style="font-family: Arial, sans-serif; padding: 20px; color: #111;">
-        <h2 style="color: #b8860b;">New Order Received - VELOURAZ</h2>
+      <div style="font-family: Arial, sans-serif; max-width: 640px; padding: 22px; color: #111; border: 1px solid #e5d7c5; border-radius: 10px;">
+        <h2 style="color: #811331; margin-top: 0;">A New Order Received — VELOURAZ</h2>
         <p><strong>Order ID:</strong> #${orderId}</p>
         <p><strong>Customer Name:</strong> ${customerName}</p>
-        <p><strong>Customer Email:</strong> ${customerEmail}</p>
+        <p><strong>Customer Phone:</strong> ${customerPhone}</p>
+        <p><strong>Customer Email:</strong> ${escapeHtml(customerEmail)}</p>
         <p><strong>Subtotal:</strong> ${subtotalFormatted}</p>
         <p><strong>Delivery Charges:</strong> ${shippingFormatted}</p>
         ${discountFormatted ? `<p><strong>Discount:</strong> ${discountFormatted}</p>` : ""}
-        <p><strong>Total Amount:</strong> <strong style="color: #b8860b;">${totalFormatted}</strong></p>
-        <p><strong>Payment Method:</strong> ${paymentMethod}</p>
-        <p><strong>Shipping Address:</strong> ${addressFormatted}</p>
+        <p><strong>Total Amount:</strong> <strong style="color: #811331;">${totalFormatted}</strong></p>
+        <p><strong>Payment Method:</strong> ${paymentMethod} (${escapeHtml(String(paymentStatus))})</p>
+        <p><strong>Payment ID:</strong> ${escapeHtml(srcOrder.razorpayPaymentId || "Verified")}</p>
+        <p><strong>Shipping Address:</strong> ${escapeHtml(addressFormatted)}</p>
+        ${srcOrder.giftMessage ? `<p><strong>Gift Message:</strong> ${escapeHtml(srcOrder.giftMessage)}</p>` : ""}
         <hr />
         <h3>Purchased Items:</h3>
         <ul>
-          ${(orderData.items || []).map((i) => `<li>${i.name} (x${i.quantity || 1}) - ₹${i.price}</li>`).join("")}
+          ${orderItems.map((i) => `<li>${escapeHtml(i.name || "Jewellery Item")} (x${i.quantity || 1}) - ₹${i.price}</li>`).join("")}
         </ul>
       </div>
     `,

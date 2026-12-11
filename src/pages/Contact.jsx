@@ -18,7 +18,7 @@ const Contact = () => {
       "@context": "https://schema.org",
       "@type": "ContactPage",
       "name": "Contact Velouraz",
-      "url": "https://www.velouraz.in/contact",
+      "url": "https://thevelouraz.com/contact",
       "description": "Contact the Velouraz team for order support, custom inquiries or general information about our jewellery collections."
     }
   });
@@ -110,7 +110,7 @@ const Contact = () => {
               <div className="space-y-4 pt-2 border-t border-[#EAE3D8]/60">
                 {/* Email */}
                 <a
-                  href="mailto:contact@velouraz.in"
+                  href="mailto:contact@thevelouraz.com"
                   className="flex items-start gap-4 p-3.5 rounded-2xl hover:bg-[#FAF7F2] border border-transparent hover:border-[#EAE3D8] transition-all group"
                 >
                   <div className="w-10 h-10 rounded-full bg-[#2e0e43]/5 text-[#2e0e43] flex items-center justify-center shrink-0 group-hover:bg-[#2e0e43] group-hover:text-white transition-colors">
@@ -118,7 +118,7 @@ const Contact = () => {
                   </div>
                   <div>
                     <p className="text-[14px] font-bold uppercase tracking-widest text-[#9C8B7C]">Email Us</p>
-                    <p className="text-sm font-semibold text-[#2A2623] group-hover:text-[#2e0e43] transition-colors">contact@velouraz.in</p>
+                    <p className="text-sm font-semibold text-[#2A2623] group-hover:text-[#2e0e43] transition-colors">contact@thevelouraz.com</p>
                     <p className="text-[14px] text-[#8C7B6C] mt-0.5">Response within 24 hours</p>
                   </div>
                 </a>

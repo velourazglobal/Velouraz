@@ -133,9 +133,9 @@ export const SELLER_BUSINESS_INFO = {
   state: "Madhya Pradesh",
   stateCode: "23",
   gstin: import.meta?.env?.VITE_VELOURAZ_GSTIN || "",
-  email: "contact@velouraz.in",
+  email: "contact@thevelouraz.com",
   phone: "+91 83494 40045",
-  website: "www.velouraz.in",
+  website: "thevelouraz.com",
 };
 
 /**
@@ -344,4 +344,42 @@ export function amountToWordsINR(amount) {
   if (rest) parts.push(twoDigits(rest));
 
   return `Rupees ${parts.join(" ")} Only`;
+}
+
+/**
+ * Verifies whether an order represents a verified confirmed/paid purchase (excludes unpaid/pending checkout attempts).
+ */
+export function isConfirmedPaidOrder(order) {
+  if (!order) return false;
+  const payStatus = String(order.paymentStatus || "").trim().toUpperCase();
+  if (["PAID", "SUCCESS", "CAPTURED", "PARTIALLY REFUNDED", "COD COLLECTED", "REFUNDED"].includes(payStatus)) {
+    return true;
+  }
+  const ordStatus = String(order.orderStatus || order.status || "").trim().toUpperCase();
+  const hasPaymentRef = Boolean(order.razorpayPaymentId || order.paymentDetails?.razorpayPaymentId);
+  const payMethod = String(order.paymentMethod || "").trim().toUpperCase();
+  const isCod = payMethod === "COD" || payMethod.includes("CASH");
+  if (
+    !isCod &&
+    hasPaymentRef &&
+    !["FAILED", "PENDING", "UNPAID", "VOIDED", "COD PENDING"].includes(payStatus) &&
+    ["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"].includes(ordStatus)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Verifies whether a confirmed order should count toward active Gross Revenue & Confirmed Order totals
+ * (excludes cancelled, voided, or fully refunded orders).
+ */
+export function isActiveRevenueOrder(order) {
+  if (!isConfirmedPaidOrder(order)) return false;
+  const payStatus = String(order.paymentStatus || "").trim().toUpperCase();
+  const ordStatus = String(order.orderStatus || order.status || "").trim().toUpperCase();
+  if (payStatus === "VOIDED" || payStatus === "REFUNDED") return false;
+  if (ordStatus === "CANCELLED") return false;
+  if (order.isPreDispatchCancelled || order.cancellationRequest?.status === "Approved") return false;
+  return true;
 }

@@ -6,7 +6,7 @@ import {
   Package, Calendar, Building, Sparkles, Send, ShieldCheck, Gift
 } from "lucide-react";
 import { statusBadgeClasses, ORDER_STATUSES } from "./AdminUtils";
-import { resolveOrderLifecycle } from "../../../utils/orderLifecycle";
+import { resolveOrderLifecycle, isConfirmedPaidOrder } from "../../../utils/orderLifecycle";
 import OrderLifecycleDetailModal from "./OrderLifecycleDetailModal";
 import CreditNotesManager from "./CreditNotesManager";
 import ReturnsRefundsAnalytics from "./ReturnsRefundsAnalytics";
@@ -29,9 +29,10 @@ const normalizeOrderStatus = (raw) => {
   return match || raw || "Order Placed";
 };
 
-const OrdersTable = ({ orders = [], initialView = "all" }) => {
+const OrdersTable = ({ orders = [], initialView = "confirmed" }) => {
+  const normalizedInit = initialView === "all" ? "confirmed" : initialView;
   // Search & Filter State
-  const [activeSubView, setActiveSubView] = useState(initialView);
+  const [activeSubView, setActiveSubView] = useState(normalizedInit);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
@@ -447,11 +448,14 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
     printWindow.document.close();
   };
 
+  const confirmedOrdersList = useMemo(() => orders.filter(isConfirmedPaidOrder), [orders]);
+  const pendingOrdersList = useMemo(() => orders.filter((o) => !isConfirmedPaidOrder(o)), [orders]);
+
   const subTabCounts = useMemo(() => {
     let pendingCancels = 0;
     let totalCancels = 0;
     let returnsCount = 0;
-    for (const o of orders) {
+    for (const o of confirmedOrdersList) {
       const lc = resolveOrderLifecycle(o);
       if (o.cancellationRequest?.status === "Pending" || lc.orderStatus === "Cancellation Requested") {
         pendingCancels += 1;
@@ -473,25 +477,18 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
       }
     }
     return { pendingCancels, totalCancels, returnsCount };
-  }, [orders]);
+  }, [confirmedOrdersList]);
 
   // Filtered Orders calculation
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // 0. Always show PAID/captured orders, COD confirmed orders, or orders with lifecycle activity
-      const payStatus = (order.paymentStatus || "").toUpperCase();
-      const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";
-      const hasLifecycleActivity = Boolean(order.cancellationRequest) || (order.returnStatus && order.returnStatus !== "None");
-      if (
-        payStatus !== "PAID" &&
-        payStatus !== "SUCCESS" &&
-        payStatus !== "CAPTURED" &&
-        payStatus !== "REFUNDED" &&
-        payStatus !== "PARTIALLY REFUNDED" &&
-        payStatus !== "VOIDED" &&
-        !(isCod && (order.orderStatus !== "Pending" || hasLifecycleActivity))
-      ) {
-        return false;
+      const confirmed = isConfirmedPaidOrder(order);
+
+      // Partition between Confirmed Orders vs Pending / Attempted Checkouts
+      if (activeSubView === "pending") {
+        if (confirmed) return false;
+      } else {
+        if (!confirmed) return false;
       }
 
       const lc = resolveOrderLifecycle(order);
@@ -521,6 +518,7 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
       if (q) {
         const orderId = String(order.id || "").toLowerCase();
         const orderNumber = String(order.orderNumber || "").toLowerCase();
+        const rzpOrderId = String(order.razorpayOrderId || "").toLowerCase();
         const rzpPayId = String(order.razorpayPaymentId || order.paymentDetails?.razorpayPaymentId || "").toLowerCase();
         const cName = String(order.customerName || order.customer || order.shippingAddress?.name || "").toLowerCase();
         const cEmail = String(order.email || order.shippingAddress?.email || "").toLowerCase();
@@ -530,6 +528,7 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
         const match =
           orderId.includes(q) ||
           orderNumber.includes(q) ||
+          rzpOrderId.includes(q) ||
           rzpPayId.includes(q) ||
           cName.includes(q) ||
           cEmail.includes(q) ||
@@ -561,7 +560,13 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
         {/* Orders Sub-Navigation Bar */}
         <div className="bg-white rounded-2xl border border-slate-100 p-2 shadow-sm flex flex-wrap items-center gap-1.5">
           {[
-            { id: "all", label: "All Orders", count: orders.length },
+            { id: "confirmed", label: "Confirmed Orders", count: confirmedOrdersList.length },
+            {
+              id: "pending",
+              label: "Pending / Attempted",
+              count: pendingOrdersList.length,
+              alert: false,
+            },
             {
               id: "cancellations",
               label: "Cancellation Requests",
@@ -589,6 +594,8 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
                       ? "bg-white/20 text-white"
                       : tab.alert
                       ? "bg-red-100 text-red-700"
+                      : tab.id === "pending"
+                      ? "bg-amber-100 text-amber-800"
                       : "bg-slate-100 text-slate-600"
                   }`}
                 >
@@ -600,9 +607,9 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
         </div>
 
         {activeSubView === "credit_notes" ? (
-          <CreditNotesManager orders={orders} onSelectOrder={(o) => setSelectedOrder(o)} />
+          <CreditNotesManager orders={confirmedOrdersList} onSelectOrder={(o) => setSelectedOrder(o)} />
         ) : activeSubView === "analytics" ? (
-          <ReturnsRefundsAnalytics orders={orders} onSelectOrder={(o) => setSelectedOrder(o)} />
+          <ReturnsRefundsAnalytics orders={confirmedOrdersList} onSelectOrder={(o) => setSelectedOrder(o)} />
         ) : (
       <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden h-full">
         {/* Top Header & Analytics Bar */}
@@ -613,10 +620,10 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
                 <ShoppingBag size={18} className="text-[#811331]" />
               </span>
               <h2 className="text-lg font-bold text-slate-900">
-                Order & Shipping Management
+                {activeSubView === "pending" ? "Pending & Attempted Orders" : "Order & Shipping Management"}
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#811331] text-white">
-                {orders.length} Total
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${activeSubView === "pending" ? "bg-amber-600 text-white" : "bg-[#811331] text-white"}`}>
+                {activeSubView === "pending" ? `${pendingOrdersList.length} Attempted` : `${confirmedOrdersList.length} Confirmed`}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 font-medium">
@@ -840,6 +847,10 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
                               <Copy size={11} />
                             </button>
                           </div>
+                        ) : row.razorpayOrderId ? (
+                          <span className="text-[10px] text-amber-700 font-mono truncate block max-w-[140px]" title={row.razorpayOrderId}>
+                            Attempt: {row.razorpayOrderId}
+                          </span>
                         ) : (
                           <span className="text-[10px] text-slate-400 italic">No payment ID</span>
                         )}
@@ -919,13 +930,17 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
                             {shippingObj.courierName || "Shiprocket"}
                           </p>
                         </div>
-                      ) : (
+                      ) : isConfirmedPaidOrder(row) ? (
                         <button
                           onClick={() => handleOpenPackedModal(row)}
                           className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-colors flex items-center gap-1 cursor-pointer"
                         >
                           <Package size={11} /> Pack & Ship
                         </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 uppercase tracking-wider">
+                          <Clock size={11} /> Awaiting Payment
+                        </span>
                       )}
                     </td>
 
@@ -1046,13 +1061,17 @@ const OrdersTable = ({ orders = [], initialView = "all" }) => {
                       <Truck size={11} />
                       <span>AWB: {awbCode}</span>
                     </div>
-                  ) : (
+                  ) : isConfirmedPaidOrder(row) ? (
                     <button
                       onClick={() => handleOpenPackedModal(row)}
                       className="px-2.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 rounded font-bold text-[10px] uppercase tracking-wider"
                     >
                       Pack & Ship with Shiprocket
                     </button>
+                  ) : (
+                    <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded font-bold text-[10px] uppercase tracking-wider">
+                      Awaiting Payment
+                    </span>
                   )}
                 </div>
 

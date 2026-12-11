@@ -412,7 +412,7 @@ export async function verifyAdminRequest(req) {
   // 1. Timing-safe ADMIN_API_SECRET check for internal ops
   const configuredAdminSecret = (process.env.ADMIN_API_SECRET || "").trim();
   if (configuredAdminSecret && adminKey && safeEqualHexOrUtf8(String(adminKey), configuredAdminSecret)) {
-    return { authorized: true, uid: "system_admin", email: "ops@velouraz.in", role: "superadmin" };
+    return { authorized: true, uid: "system_admin", email: "ops@thevelouraz.com", role: "superadmin" };
   }
 
   // 2. Cryptographic Firebase Admin ID Token verification
@@ -557,7 +557,7 @@ export async function verifyCustomerOrAdminToken(req) {
       authorized: true,
       isAdmin: true,
       uid: adminCheck.uid || "admin",
-      email: adminCheck.email || "admin@velouraz.in",
+      email: adminCheck.email || "admin@thevelouraz.com",
       role: adminCheck.role || "admin",
     };
   }

@@ -77,7 +77,7 @@ const ProductDetail = () => {
       },
       "offers": {
         "@type": "Offer",
-        "url": `https://www.velouraz.in/product/${product.id}`,
+        "url": `https://thevelouraz.com/product/${product.id}`,
         "priceCurrency": "INR",
         "price": Number(product.price || 0),
         "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],

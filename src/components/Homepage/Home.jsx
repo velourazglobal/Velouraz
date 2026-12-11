@@ -23,13 +23,13 @@ function Home() {
       {
         "@context": "https://schema.org",
         "@type": "LocalBusiness",
-        "@id": "https://www.velouraz.in/#business",
+        "@id": "https://thevelouraz.com/#business",
         "name": "Velouraz",
-        "image": "https://www.velouraz.in/img/logo.png",
+        "image": "https://thevelouraz.com/img/logo.png",
         "description": "Velouraz is a globally curated jewellery brand bringing handpicked pieces inspired by cultures across India, Paris, Thailand, Japan, South Korea and beyond.",
-        "url": "https://www.velouraz.in",
+        "url": "https://thevelouraz.com",
         "telephone": "+91-83494-40045",
-        "email": "contact@velouraz.in",
+        "email": "contact@thevelouraz.com",
         "address": {
           "@type": "PostalAddress",
           "streetAddress": "783 Khatiwala Tank",
@@ -93,7 +93,7 @@ function Home() {
             "name": "What is your return and exchange policy for online orders?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "We offer a hassle-free 7-day return and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly."
+              "text": "We offer a hassle-free 5-Day return and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly."
             }
           }
         ]

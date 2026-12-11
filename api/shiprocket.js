@@ -14,7 +14,11 @@ import {
   verifyAdminRequest,
   maskEmail,
 } from "../server-utils/firebaseServer.js";
-import { sendMailWithFallback } from "../server-utils/mailer.js";
+import {
+  sendMailWithFallback,
+  getOrderFromAddress,
+  BRAND_SUPPORT_EMAIL,
+} from "../server-utils/mailer.js";
 import {
   addOrderTrackingEvent,
   logActivity,
@@ -267,12 +271,11 @@ async function sendShipmentNotificationEmail(order, shipping) {
     const estDelivery = shipping.estimatedDeliveryDate || "3-5 Business Days";
     const trackingUrl = shipping.trackingUrl || `https://shiprocket.co/tracking/${awbCode}`;
 
-    const fromAddress =
-      process.env.SMTP_FROM ||
-      (smtpUser ? `"Velouraz Logistics" <${smtpUser}>` : '"Velouraz Dispatch" <dispatch@velouraz.in>');
+    const fromAddress = getOrderFromAddress("VELOURAZ");
 
     await sendMailWithFallback({
       from: fromAddress,
+      replyTo: BRAND_SUPPORT_EMAIL,
       to: customerEmail,
       subject: `Your Velouraz Order #${orderId} Has Been Packed & Dispatched! (AWB: ${awbCode})`,
       html: `
@@ -744,7 +747,7 @@ export default async function handler(req, res) {
         billing_pincode: cPincode,
         billing_state: cState,
         billing_country: cCountry,
-        billing_email: cEmail || "customer@velouraz.in",
+        billing_email: cEmail || "customer@thevelouraz.com",
         billing_phone: cPhone,
         shipping_is_billing: true,
         order_items: orderItems,
@@ -1279,7 +1282,7 @@ export default async function handler(req, res) {
       // 3. Resolve Customer Pickup Address
       const cName = (pickupAddress.name || reqData.customerName || "Customer").trim();
       const cPhone = (pickupAddress.phone || reqData.customerPhone || "").replace(/\D/g, "");
-      const cEmail = (pickupAddress.email || reqData.customerEmail || "customer@velouraz.in").trim();
+      const cEmail = (pickupAddress.email || reqData.customerEmail || "customer@thevelouraz.com").trim();
       const cAddress = (pickupAddress.address || pickupAddress.fullAddress || "").trim();
       const cCity = (pickupAddress.city || "").trim();
       const cState = (pickupAddress.state || "").trim();
@@ -1482,12 +1485,10 @@ export default async function handler(req, res) {
       // 10. Send customer email directly via SMTP (awaited for serverless reliability)
       if (cEmail && String(cEmail).includes("@")) {
         try {
-          const smtpUser = (process.env.SMTP_USER || "").trim();
-          const fromAddress =
-            process.env.SMTP_FROM ||
-            (smtpUser ? `"Velouraz Concierge" <${smtpUser}>` : '"Velouraz" <care@velouraz.in>');
+          const fromAddress = getOrderFromAddress("VELOURAZ");
           await sendMailWithFallback({
             from: fromAddress,
+            replyTo: BRAND_SUPPORT_EMAIL,
             to: cEmail,
             subject: `Reverse Pickup Scheduled — Return (AWB: ${reverseAwb}) | VELOURAZ`,
             html: `<p>Dear ${escapeHtml(cName)},</p><p>Our courier partner <strong>${escapeHtml(courierName)}</strong> has been scheduled to collect your piece for Request <strong>#${escapeHtml(requestId)}</strong> (AWB: <strong>${escapeHtml(reverseAwb)}</strong>).</p><p><a href="${escapeHtml(reverseTrackingUrl)}">Track Reverse Pickup</a></p>`,
@@ -1563,7 +1564,7 @@ export default async function handler(req, res) {
       // Customer delivery info
       const cName = (deliveryAddress.name || reqData.customerName || "Customer").trim();
       const cPhone = (deliveryAddress.phone || reqData.customerPhone || "").replace(/\D/g, "");
-      const cEmail = (deliveryAddress.email || reqData.customerEmail || "customer@velouraz.in").trim();
+      const cEmail = (deliveryAddress.email || reqData.customerEmail || "customer@thevelouraz.com").trim();
       const cAddress = (deliveryAddress.address || deliveryAddress.fullAddress || "").trim();
       const cCity = (deliveryAddress.city || "").trim();
       const cState = (deliveryAddress.state || "").trim();
@@ -1750,12 +1751,10 @@ export default async function handler(req, res) {
       // Send replacement dispatch notification email directly via SMTP (awaited)
       if (cEmail && String(cEmail).includes("@")) {
         try {
-          const smtpUser = (process.env.SMTP_USER || "").trim();
-          const fromAddress =
-            process.env.SMTP_FROM ||
-            (smtpUser ? `"Velouraz Concierge" <${smtpUser}>` : '"Velouraz" <care@velouraz.in>');
+          const fromAddress = getOrderFromAddress("VELOURAZ");
           await sendMailWithFallback({
             from: fromAddress,
+            replyTo: BRAND_SUPPORT_EMAIL,
             to: cEmail,
             subject: `Your Replacement Piece Has Been Dispatched! (AWB: ${awbCode}) | VELOURAZ`,
             html: `<p>Dear ${escapeHtml(cName)},</p><p>Your replacement piece for Request <strong>#${escapeHtml(requestId)}</strong> has been dispatched via <strong>${escapeHtml(courierName)}</strong> (AWB: <strong>${escapeHtml(awbCode)}</strong>).</p><p><a href="${escapeHtml(trackingUrl)}">Track Replacement Shipment</a></p>`,

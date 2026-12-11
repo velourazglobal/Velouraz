@@ -61,7 +61,7 @@ Use these pre-designed luxury HTML templates in your EmailJS dashboard (https://
 
     <div class="footer">
       VELOURAZ — Handcrafted Fine Jewellery.<br>
-      If you have questions, contact our concierge at support@velouraz.com
+      If you have questions, contact our concierge at contact@thevelouraz.com
     </div>
   </div>
 </body>

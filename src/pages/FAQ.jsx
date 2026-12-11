@@ -47,7 +47,7 @@ const ALL_FAQS = [
   {
     category: 'Returns & Exchanges',
     question: "What is your return and exchange policy for online orders?",
-    answer: "We offer a hassle-free 7-day replacement and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly and transparently."
+    answer: "We offer a hassle-free 5-Day replacement and exchange policy for unworn items in their original packaging. Because we deal in premium jewellery, we require customers to record a continuous unboxing video upon receiving their package to help us process any defect or transit damage claims swiftly and transparently."
   },
   {
     category: 'Returns & Exchanges',
@@ -159,11 +159,10 @@ const FAQ = () => {
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-300 cursor-pointer ${
-                  isSelected
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-300 cursor-pointer ${isSelected
                     ? 'bg-[#14111E] text-white shadow-md border border-[#14111E]'
                     : 'bg-white text-[#6B5E52] border border-[#E8DFC8] hover:border-[#C8A46A] hover:text-[#14111E]'
-                }`}
+                  }`}
               >
                 {cat}
               </button>
@@ -252,7 +251,7 @@ const FAQ = () => {
               <MessageSquare size={16} /> WhatsApp Concierge
             </a>
             <a
-              href="mailto:contact@velouraz.in"
+              href="mailto:contact@thevelouraz.com"
               className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-sans text-xs uppercase font-bold tracking-[0.18em] border border-white/20 transition-all duration-300 flex items-center justify-center gap-2"
             >
               Email Atelier

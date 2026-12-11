@@ -460,7 +460,7 @@ const ProductDetail = () => {
                         </div>
                         <div className="flex items-start gap-3">
                           <Clock size={16} className="text-[#2e0e43] mt-0.5 flex-shrink-0" />
-                          <p className="text-[16px] text-[#2A2623]/70">Easy 7-day returns. Items must be unworn and in original packaging.</p>
+                          <p className="text-[16px] text-[#2A2623]/70">Easy 5-Day returns. Items must be unworn and in original packaging.</p>
                         </div>
                       </div>
                     )

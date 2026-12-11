@@ -9,6 +9,22 @@ import nodemailer from "nodemailer";
 const stripHeaderInjection = (val = "") =>
   String(val || "").replace(/[\r\n\0]+/g, " ").trim();
 
+export const BRAND_SUPPORT_EMAIL = "contact@thevelouraz.com";
+
+export const getOrderFromAddress = (senderName = "VELOURAZ") => {
+  const configured = stripHeaderInjection(process.env.SMTP_FROM_ORDERS || "");
+  if (configured) return configured;
+  return `"${stripHeaderInjection(senderName) || "VELOURAZ"}" <auto-confirm@thevelouraz.com>`;
+};
+
+export const getNoReplyFromAddress = (senderName = "VELOURAZ") => {
+  const configured = stripHeaderInjection(process.env.SMTP_FROM_NOREPLY || "");
+  if (configured) return configured;
+  const legacyFrom = stripHeaderInjection(process.env.SMTP_FROM || "");
+  if (legacyFrom && !/velouraz\.in/i.test(legacyFrom)) return legacyFrom;
+  return `"${stripHeaderInjection(senderName) || "VELOURAZ"}" <no-reply@thevelouraz.com>`;
+};
+
 const maskMailAddress = (email = "") => {
   const s = String(email || "").trim();
   const at = s.indexOf("@");

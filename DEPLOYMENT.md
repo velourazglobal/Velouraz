@@ -46,7 +46,9 @@ All credentials must be added to Vercel Dashboard — never commit `.env` to Git
 | `SMTP_SECURE` | `true` |
 | `SMTP_USER` | Your Gmail address |
 | `SMTP_PASS` | Gmail App Password (16 chars, get from myaccount.google.com/apppasswords) |
-| `SMTP_FROM` | `"Velouraz Jewellery" <no-reply@velouraz.in>` |
+| `SMTP_FROM` | `"VELOURAZ" <no-reply@thevelouraz.com>` |
+| `SMTP_FROM_NOREPLY` | `"VELOURAZ" <no-reply@thevelouraz.com>` |
+| `SMTP_FROM_ORDERS` | `"VELOURAZ" <auto-confirm@thevelouraz.com>` |
 
 ### Admin & Payments
 | Variable | Where to find |
@@ -67,7 +69,7 @@ To receive real-time server-to-server notifications and guarantee reliable order
 1. Log in to the [Razorpay Dashboard](https://dashboard.razorpay.com).
 2. Go to **Settings** → **Webhooks** → click **Add New Webhook**.
 3. Set the **Webhook URL**:
-   `https://www.velouraz.in/api/razorpay-webhook`
+   `https://thevelouraz.com/api/razorpay-webhook`
 4. Set the **Secret**:
    Enter a secure secret string (or your Key Secret), and add it as `RAZORPAY_WEBHOOK_SECRET` in your Vercel Environment Variables.
 5. Select the following **Active Events**:
@@ -84,7 +86,7 @@ To receive real-time server-to-server notifications and guarantee reliable order
 ### Site
 | Variable | Value |
 |---|---|
-| `VITE_SITE_URL` | `https://www.velouraz.in` |
+| `VITE_SITE_URL` | `https://thevelouraz.com` |
 
 ---
 

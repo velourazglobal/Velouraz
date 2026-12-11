@@ -195,14 +195,14 @@ const StockNotificationsManager = ({ isDarkMode }) => {
                 : "Recent";
 
             const whatsappMessage = encodeURIComponent(
-              `Hi ${req.userName || "Valued Client"},\nGreat news from Velouraz! The creation "${req.productName}" you requested is now back in stock.\n\nShop now: https://www.velouraz.in/product/${req.productId}`
+              `Hi ${req.userName || "Valued Client"},\nGreat news from Velouraz! The creation "${req.productName}" you requested is now back in stock.\n\nShop now: https://thevelouraz.com/product/${req.productId}`
             );
 
             const mailtoSubject = encodeURIComponent(
               `Back in Stock: ${req.productName} at Velouraz`
             );
             const mailtoBody = encodeURIComponent(
-              `Dear ${req.userName || "Valued Client"},\n\nWe are delighted to inform you that "${req.productName}" is back in stock at VELOURAZ.\n\nYou can order it now at: https://www.velouraz.in/product/${req.productId}\n\nWarm regards,\nVELOURAZ Concierge`
+              `Dear ${req.userName || "Valued Client"},\n\nWe are delighted to inform you that "${req.productName}" is back in stock at VELOURAZ.\n\nYou can order it now at: https://thevelouraz.com/product/${req.productId}\n\nWarm regards,\nVELOURAZ Concierge`
             );
 
             return (
