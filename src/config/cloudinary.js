@@ -322,6 +322,20 @@ export const getImageSrcSet = (url, widths = [320, 480, 640, 800, 1024, 1280], o
 };
 
 /**
+ * Checks whether a media URL points to a playable video stream rather than an HTML page (e.g. Instagram link)
+ */
+export const isDirectVideoUrl = (url) => {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim().toLowerCase();
+  if (!trimmed) return false;
+  if (trimmed.includes("instagram.com/reel/") || trimmed.includes("instagram.com/p/")) return false;
+  return (
+    trimmed.includes("/video/upload/") ||
+    /\.(mp4|webm|mov|m4v)(\?|$|#)/i.test(trimmed)
+  );
+};
+
+/**
  * Safe video URL optimization
  * Verified: dcjn4y284 supports f_auto,q_auto; dy1g9f3bj uses clean original to prevent 401 on strict plans
  */

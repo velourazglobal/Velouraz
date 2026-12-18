@@ -73,6 +73,7 @@ import GalleryManager from "./components/GalleryManager";
 import NewsManager from "./components/NewsManager";
 import StockNotificationsManager from "./components/StockNotificationsManager";
 import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct, removeProduct, sortNewestProducts } from "../../services/productService";
+import useSEO from "../../hooks/useSEO";
 
 // ─── Sidebar Items (Orders & Replacements reserved for Super Admin) ─────────
 const sidebarItems = [
@@ -102,6 +103,11 @@ const sortNewest = (rows) => [...rows].sort((a, b) => {
 
 // ─── Main Admin Component ────────────────────────────────────────────────────
 const Admin = () => {
+  useSEO({
+    title: "Admin Portal",
+    canonical: "/admin",
+    noIndex: true,
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") || searchParams.get("section");
   const defaultTab = sidebarItems.find(i => i.name.toLowerCase() === initialTab?.toLowerCase())?.name || "Dashboard";

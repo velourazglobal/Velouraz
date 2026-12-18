@@ -29,8 +29,16 @@ import {
   Globe 
 } from 'lucide-react';
 import Breadcrumb from '../components/Breadcrumb';
+import useSEO from '../hooks/useSEO';
 
 const TermsAndConditions = () => {
+  useSEO({
+    title: 'Terms and Conditions - Velouraz',
+    description: 'Read the Terms & Conditions governing your use of Velouraz and jewellery orders placed on www.thevelouraz.com.',
+    keywords: 'velouraz terms and conditions, jewellery store terms india, velouraz policies',
+    canonical: '/terms-and-conditions',
+  });
+
   const fader = {
     initial: { opacity: 0, y: 20 },
     whileInView: { opacity: 1, y: 0 },
@@ -50,7 +58,7 @@ const TermsAndConditions = () => {
       <Breadcrumb 
         title="Terms & Conditions"
         subtitle="These Terms & Conditions govern your access to and use of the VelourAZ website, including the purchase of products through our website."
-        bgImage="https://images.unsplash.com/photo-1554034483-04fac19c3d71?auto=format&fit=crop&q=80&w=1600"
+        bgImage="https://images.unsplash.com/photo-1573408301185-9146fe634ad0?auto=format&fit=crop&q=80&w=1600"
         links={breadcrumbLinks}
       />
 

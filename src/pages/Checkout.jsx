@@ -41,8 +41,15 @@ import { validateCoupon } from "../services/couponService";
 import OtpModal from "../components/OtpModal";
 import { createRazorpayOrder, verifyRazorpayPayment } from "../services/otpService";
 import { getThumbnailUrl, handleImageError } from "../config/cloudinary";
+import useSEO from "../hooks/useSEO";
 
 const Checkout = () => {
+  useSEO({
+    title: "Express Checkout",
+    description: "Securely complete your Velouraz jewellery order.",
+    canonical: "/checkout",
+    noIndex: true,
+  });
   const { cartItems, clearCart } = useStore();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -683,6 +690,7 @@ const Checkout = () => {
       {/* Top Breadcrumb Header */}
       <Breadcrumb
         title="Express Checkout"
+        headingAs="p"
         subtitle="Complete your order securely with insured express delivery across India."
         bgImage="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&q=80&w=1600"
         links={[

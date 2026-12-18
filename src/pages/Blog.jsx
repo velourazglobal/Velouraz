@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Breadcrumb from '../components/Breadcrumb';
 import useSEO from '../hooks/useSEO';
+import { buildSlugLookup, getBlogPath } from '../utils/slug';
 
 const GOLD = '#C8A97A';
 const SERIF = "'Cormorant Garamond', Georgia, serif";
@@ -47,19 +48,19 @@ const defaultBlogs = [
 const Blog = () => {
   useSEO({
     title: 'The Journal - Jewellery Stories, Trends and Styling',
-    description: 'Read the Velouraz journal for inspiring stories about jewellery heritage, global craft traditions, styling guides and the latest trends in contemporary jewellery.',
+    description: 'Read The Velouraz Journal for jewellery heritage stories, global craft traditions, styling guides, and jewellery care tips.',
     keywords: 'velouraz journal, jewellery blog india, jewellery care guide, bridal jewellery trends, kundan craftsmanship, jewellery styling tips',
     canonical: '/blog',
     structuredData: {
       "@context": "https://schema.org",
       "@type": "Blog",
       "name": "The Velouraz Journal",
-      "url": "https://thevelouraz.com/blog",
+      "url": "https://www.thevelouraz.com/blog",
       "description": "Artisanal stories, high jewellery heritage, global inspirations and exclusive styling perspectives.",
       "publisher": {
         "@type": "Organization",
         "name": "Velouraz",
-        "logo": { "@type": "ImageObject", "url": "https://thevelouraz.com/img/logo.png" }
+        "logo": { "@type": "ImageObject", "url": "https://www.thevelouraz.com/img/logo.png" }
       }
     }
   });
@@ -67,6 +68,7 @@ const Blog = () => {
   const [blogs, setBlogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const blogSlugMap = React.useMemo(() => buildSlugLookup(blogs, 'title').idToSlug, [blogs]);
 
   useEffect(() => {
     const fetchBlogs = async () => {
@@ -180,7 +182,7 @@ const Blog = () => {
                       className="text-xl lg:text-2xl font-normal text-[#2A2623] leading-snug group-hover:text-[#2e0e43] transition-colors line-clamp-2"
                       style={{ fontFamily: SERIF }}
                     >
-                      <Link to={`/blog/${blog.id}`}>{blog.title}</Link>
+                      <Link to={getBlogPath(blog, blogSlugMap)} state={{ blogId: blog.id }}>{blog.title}</Link>
                     </h2>
 
                     {/* Excerpt */}
@@ -195,7 +197,8 @@ const Blog = () => {
                       {blog.author || 'Velouraz Editorial'}
                     </span>
                     <Link
-                      to={`/blog/${blog.id}`}
+                      to={getBlogPath(blog, blogSlugMap)}
+                      state={{ blogId: blog.id }}
                       className="inline-flex items-center gap-2 text-[14px] font-bold uppercase tracking-[0.2em] text-[#2e0e43] hover:text-[#C8A97A] transition-colors group/link"
                     >
                       <span>Read Story</span>

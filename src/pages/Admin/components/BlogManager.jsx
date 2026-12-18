@@ -10,6 +10,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { uploadToCloudinary } from '../../../config/cloudinary';
 import CloudinaryImageLibrary from './CloudinaryImageLibrary';
+import { getBlogPath, slugify } from '../../../utils/slug';
 
 const defaultCategories = ['Jewellery Care', 'Trends', 'Craftsmanship', 'Style Guide', 'Behind The Scenes'];
 
@@ -181,6 +182,7 @@ const BlogManager = () => {
     try {
       const blogPayload = {
         title: formData.title,
+        slug: slugify(formData.title),
         category: formData.category,
         author: formData.author,
         readTime: formData.readTime,
@@ -334,7 +336,7 @@ const BlogManager = () => {
               {/* Actions Footer */}
               <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
                 <a
-                  href={`/blog/${blog.id}`}
+                  href={getBlogPath(blog)}
                   target="_blank"
                   rel="noreferrer"
                   className="text-xs text-gray-500 hover:text-[#2e0e43] flex items-center gap-1"

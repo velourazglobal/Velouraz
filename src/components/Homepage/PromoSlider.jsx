@@ -6,7 +6,7 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
 import { db } from '../../components/Firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError, handleVideoError } from '../../config/cloudinary';
+import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError, handleVideoError, isDirectVideoUrl } from '../../config/cloudinary';
 
 import 'swiper/css';
 import 'swiper/css/navigation';
@@ -78,15 +78,37 @@ const SERIF = "'Cormorant Garamond', Georgia, serif";
 
 const CardItem = ({ item }) => {
   const [isHovered, setIsHovered] = useState(false);
+  const [isInView, setIsInView] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const cardRef = useRef(null);
   const videoRef = useRef(null);
 
-  const videoSrc = item.video || item.videoUrl;
+  const rawVideo = item.video || item.videoUrl;
+  const videoSrc = isDirectVideoUrl(rawVideo) ? rawVideo : "";
+  const shouldPlayVideo = Boolean(videoSrc && (isInView || isHovered));
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsInView(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsInView(entry.isIntersecting),
+      { rootMargin: '120px', threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let interval;
-    if (videoSrc && videoRef.current) {
+    if (shouldPlayVideo && videoRef.current) {
+      videoRef.current.defaultMuted = true;
+      videoRef.current.muted = true;
       videoRef.current.play().catch(() => {});
+    } else if (videoSrc && videoRef.current) {
+      videoRef.current.pause();
     } else if (!videoSrc && isHovered) {
       // Switch immediately to 2nd image on hover when video is absent
       setCurrentImageIndex(1);
@@ -102,13 +124,14 @@ const CardItem = ({ item }) => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isHovered, videoSrc]);
+  }, [shouldPlayVideo, isHovered, videoSrc]);
 
   const defaultImg = item.defaultImage || item.image;
   const hoverImg = item.hoverImage || item.defaultImage || item.image;
 
   return (
     <Link
+      ref={cardRef}
       to={item.link || '#'}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -118,12 +141,26 @@ const CardItem = ({ item }) => {
 
       {/* Container for Video or Images */}
       <div className="relative w-full h-full overflow-hidden">
-        {videoSrc ? (
+        {defaultImg && (
+          <img
+            src={getThumbnailUrl(defaultImg, 600)}
+            srcSet={getImageSrcSet(defaultImg, [360, 600, 800])}
+            sizes="(max-width: 768px) 100vw, 33vw"
+            width={600}
+            height={800}
+            alt={item.country || 'World Edit Collection'}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => handleImageError(e, defaultImg)}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        )}
+        {shouldPlayVideo ? (
           <video
             ref={videoRef}
             src={getOptimizedVideoUrl(videoSrc, { width: 360, quality: 'auto:low' })}
             poster={getVideoPosterUrl(videoSrc, { width: 360, fallback: defaultImg })}
-            preload="auto"
+            preload="none"
             autoPlay
             loop
             muted
@@ -136,6 +173,8 @@ const CardItem = ({ item }) => {
             {/* 1st Image */}
             <img
               src={getThumbnailUrl(defaultImg, 600)} srcSet={getImageSrcSet(defaultImg, [360, 600, 800])} sizes="(max-width: 768px) 100vw, 33vw"
+              width={600}
+              height={800}
               alt={item.country}
               loading="lazy"
               decoding="async"
@@ -147,6 +186,8 @@ const CardItem = ({ item }) => {
             {/* 2nd Image */}
             <img
               src={getThumbnailUrl(hoverImg, 600)} srcSet={getImageSrcSet(hoverImg, [360, 600, 800])} sizes="(max-width: 768px) 100vw, 33vw"
+              width={600}
+              height={800}
               alt={`${item.country} alternative`}
               loading="lazy"
               decoding="async"

@@ -14,7 +14,7 @@ const AboutBreadcrumb = ({
     { name: 'Home', href: '/' },
     { name: 'Our Story', href: '/about', active: true }
   ]
-}) => {
+  , headingAs = "p" }) => { const HeadingComp = headingAs === "h1" ? motion.h1 : motion.p;
   return (
     <div className="relative w-full h-[380px] sm:h-[440px] lg:h-[500px] overflow-hidden flex items-center justify-start border-b border-[#C8A97A]/30 shadow-md bg-[#1A1613]">
       {/* Background Image without heavy center dark overlays */}
@@ -25,7 +25,7 @@ const AboutBreadcrumb = ({
         className="absolute inset-0 w-full h-full"
       >
         <img
-          src={bgImage}
+          src={getOptimizedImageUrl(bgImage, { width: 1600 })} srcSet={getImageSrcSet(bgImage, [640, 1024, 1600])} sizes="100vw" width={1600} height={600} fetchPriority="high" loading="eager" decoding="async" onError={(e) => handleImageError(e, bgImage)}
           alt={title}
           className="w-full h-full object-cover object-center brightness-[0.97] contrast-[1.02]"
         />
@@ -67,7 +67,7 @@ const AboutBreadcrumb = ({
 
             {/* Title */}
             <div className="overflow-hidden">
-              <motion.h1
+              <HeadingComp
                 initial={{ y: "100%" }}
                 animate={{ y: 0 }}
                 transition={{ delay: 0.25, duration: 0.8 }}
@@ -75,7 +75,7 @@ const AboutBreadcrumb = ({
                 style={{ fontFamily: SANS }}
               >
                 {title}
-              </motion.h1>
+              </HeadingComp>
             </div>
 
             {/* Subtitle */}

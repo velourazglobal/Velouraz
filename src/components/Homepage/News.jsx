@@ -4,45 +4,84 @@ import { Instagram, ArrowRight, ExternalLink, X } from 'lucide-react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, FreeMode } from 'swiper/modules';
 import { listenToNewsReels, DEFAULT_REELS } from '../../services/newsService';
-import { getOptimizedVideoUrl, getVideoPosterUrl } from '../../config/cloudinary';
+import { getOptimizedVideoUrl, getVideoPosterUrl, getOptimizedImageUrl, handleImageError, isDirectVideoUrl } from '../../config/cloudinary';
 
 import 'swiper/css';
 import 'swiper/css/free-mode';
 
+const REEL_FALLBACK_POSTER = "https://res.cloudinary.com/dcjn4y284/image/upload/w_480,c_limit,f_auto,q_auto/v1787672225/india_yqlodw.png";
+
 const ReelItem = ({ post, index }) => {
-  const posterUrl = getVideoPosterUrl(post.video, { width: 480 });
-  const videoSrc = getOptimizedVideoUrl(post.video, { width: 480 });
+  const isPlayableVideo = isDirectVideoUrl(post.video);
+  const posterUrl =
+    getVideoPosterUrl(post.video, { width: 480, fallback: post.poster || post.thumbnail || post.image || REEL_FALLBACK_POSTER }) ||
+    REEL_FALLBACK_POSTER;
+  const videoSrc = isPlayableVideo ? getOptimizedVideoUrl(post.video, { width: 480 }) : "";
+  const cardRef = React.useRef(null);
   const videoRef = React.useRef(null);
+  const [isInView, setIsInView] = useState(false);
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.defaultMuted = true;
-      videoRef.current.muted = true;
-      videoRef.current.play().catch(() => {});
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsInView(true);
+      return undefined;
     }
-  }, [videoSrc]);
+    const obs = new IntersectionObserver(
+      ([entry]) => setIsInView(entry.isIntersecting),
+      { rootMargin: '120px', threshold: 0.1 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !videoSrc) return;
+    if (isInView) {
+      vid.defaultMuted = true;
+      vid.muted = true;
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [videoSrc, isInView]);
 
   return (
-    <motion.div
+    <motion.a
+      ref={cardRef}
+      href={post.url}
+      target="_blank"
+      rel="noopener noreferrer"
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ delay: index * 0.1 }}
-      onClick={() => window.open(post.url, '_blank')}
-      className="group relative aspect-[9/16] overflow-hidden cursor-pointer rounded-2xl shadow-sm hover:shadow-2xl transition-all duration-700 bg-[#170624]"
+      className="group relative block aspect-[9/16] overflow-hidden cursor-pointer rounded-2xl shadow-sm hover:shadow-2xl transition-all duration-700 bg-[#170624]"
     >
-      {/* Video Reel Playing Continuously */}
-      <video
-        ref={videoRef}
-        src={videoSrc}
-        poster={posterUrl}
-        preload="auto"
-        autoPlay
-        loop
-        muted
-        playsInline
+      <img
+        src={getOptimizedImageUrl(posterUrl, { width: 480 })}
+        alt={post.title || "Velouraz Reel"}
+        width={480}
+        height={853}
+        loading="lazy"
+        decoding="async"
+        onError={(e) => handleImageError(e, REEL_FALLBACK_POSTER)}
         className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
       />
+      {isPlayableVideo && isInView && (
+        <video
+          ref={videoRef}
+          src={videoSrc}
+          poster={posterUrl}
+          preload="none"
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+        />
+      )}
 
       {/* Dark Gradient Overlay for Readability */}
       <div className="absolute inset-0 bg-gradient-to-t from-[#14061F]/90 via-black/20 to-[#14061F]/40 group-hover:from-[#14061F]/95 transition-all duration-500" />
@@ -71,7 +110,7 @@ const ReelItem = ({ post, index }) => {
           <ExternalLink size={11} />
         </div>
       </div>
-    </motion.div>
+    </motion.a>
   );
 };
 

@@ -15,6 +15,7 @@ import { useStore } from '../hooks/useStore';
 import AccountDrawerSection from './account/AccountDrawerSection';
 import { db } from './Firebase';
 import { doc, getDoc, collection, getDocs, onSnapshot } from 'firebase/firestore';
+import { buildSlugLookup, getProductPath } from '../utils/slug';
 
 
 /* ─── Design Tokens ──────────────────────────────────── */
@@ -344,6 +345,8 @@ const LuxuryHeader = () => {
               <img
                 src="/img/logo.png"
                 alt="Velouraz"
+                width={180}
+                height={58}
                 className="transition-all duration-300 object-contain drop-shadow-[0_2px_14px_rgba(0,0,0,0.08)]"
                 style={{
                   height: scrolled ? '46px' : '58px',
@@ -357,6 +360,7 @@ const LuxuryHeader = () => {
           <div className="flex items-center justify-end gap-0.5 sm:gap-2 flex-1">
             <Link
               to="/wishlist"
+              aria-label="Wishlist"
               className="relative p-1.5 sm:p-2.5 rounded-full hover:bg-black/5 hover:scale-105 active:scale-95 transition-all"
               style={{ color: textColor }}
               title="Wishlist"
@@ -367,6 +371,7 @@ const LuxuryHeader = () => {
 
             <Link
               to={user ? '/account' : '/login'}
+              aria-label={user ? "My Account" : "Sign In"}
               className="p-1.5 sm:p-2.5 rounded-full hover:bg-black/5 hover:scale-105 active:scale-95 transition-all"
               style={{ color: textColor }}
               title={user ? "My Account" : "Sign In"}
@@ -376,6 +381,7 @@ const LuxuryHeader = () => {
 
             <Link
               to="/cart"
+              aria-label="Shopping Bag"
               className="relative p-1.5 sm:p-2.5 rounded-full hover:bg-black/5 hover:scale-105 active:scale-95 transition-all"
               style={{ color: textColor }}
               title="Shopping Bag"
@@ -665,6 +671,11 @@ const SearchOverlayModal = ({ onClose }) => {
     });
   }, [activeProducts]);
 
+  const productSlugMap = useMemo(
+    () => buildSlugLookup(activeProducts, 'name').idToSlug,
+    [activeProducts]
+  );
+
   const searchResults = useMemo(() => {
     if (!queryStr.trim()) return [];
     const q = queryStr.toLowerCase().trim();
@@ -873,7 +884,8 @@ const SearchOverlayModal = ({ onClose }) => {
                   {searchResults.map((item) => (
                     <Link
                       key={item.id}
-                      to={`/product/${item.id}`}
+                      to={getProductPath(item, productSlugMap)}
+                      state={{ productId: item.id }}
                       onClick={onClose}
                       className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-white/[0.04] border border-[#C8A46A]/20 hover:border-[#C8A46A] hover:bg-white/[0.08] transition-all duration-300 flex items-center gap-3 group"
                     >

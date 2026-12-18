@@ -16,6 +16,7 @@ import { listenToTags } from '../services/tagsService';
 import { isProductNewArrival, isProductBestseller, sortNewestProducts } from '../services/productService';
 import OptimizedImage from '../components/common/OptimizedImage';
 import useSEO from '../hooks/useSEO';
+import { buildSlugLookup, getProductPath } from '../utils/slug';
 
 const fallbackProducts = [
   {
@@ -424,6 +425,7 @@ const Shop = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
+  const productSlugMap = useMemo(() => buildSlugLookup(products, 'name').idToSlug, [products]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') || 'All');
@@ -471,13 +473,13 @@ const Shop = () => {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
       "name": seoTitle,
-      "url": "https://thevelouraz.com/shop",
+      "url": "https://www.thevelouraz.com/shop",
       "description": seoDescription,
       "breadcrumb": {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://thevelouraz.com/" },
-          { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://thevelouraz.com/shop" }
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.thevelouraz.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://www.thevelouraz.com/shop" }
         ]
       }
     }
@@ -1195,6 +1197,7 @@ const Shop = () => {
                   />
                   {searchTerm && (
                     <button
+                      aria-label="Clear search"
                       onClick={() => {
                         setSearchTerm('');
                         const newParams = new URLSearchParams(searchParams);
@@ -1355,19 +1358,29 @@ const Shop = () => {
                       viewport={{ once: true }}
                       transition={{ duration: 0.4, delay: (index % 4) * 0.05 }}
                       className="group flex flex-col h-full rounded-2xl border border-[#EFE8DC] bg-[#FFFDF9] overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.02)] hover:shadow-[0_14px_35px_rgba(0,0,0,0.08)] hover:border-[#D5C6B1] transition-all duration-300 cursor-pointer"
-                      onClick={() => navigate(`/product/${product.id}`)}
+                      onClick={() => navigate(getProductPath(product, productSlugMap), { state: { productId: product.id } })}
                     >
                       {/* Image Box */}
                       <div className="relative aspect-square w-full overflow-hidden bg-[#F3ECE1] border-b border-[#EBE3D7]/60">
-                        <OptimizedImage
-                          src={product.image || product.images?.[0] || 'img/jewellery/j.png'}
-                          alt={product.name}
-                          preset="productCard"
-                          aspectRatio="1/1"
-                          widths={[280, 440, 600]}
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
+                        <Link
+                          to={getProductPath(product, productSlugMap)}
+                          state={{ productId: product.id }}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={product.name}
+                          className="block w-full h-full"
+                        >
+                          <OptimizedImage
+                            src={product.image || product.images?.[0] || 'img/jewellery/j.png'}
+                            alt={product.name}
+                            preset="productCard"
+                            width={480}
+                            height={480}
+                            aspectRatio="1/1"
+                            widths={[280, 440, 600]}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
+                        </Link>
 
                         {/* Badges */}
                         <div className="absolute top-3 left-3 flex flex-col gap-1 z-10">
@@ -1425,11 +1438,18 @@ const Shop = () => {
                             {product.brand || product.category || "VELOURAZ"}
                           </span>
 
-                          <h3
-                            className="text-xs md:text-sm font-normal text-[#2A2623] font-serif leading-snug group-hover:text-[#2e0e43] transition-colors duration-300 line-clamp-2"
+                          <Link
+                            to={getProductPath(product, productSlugMap)}
+                            state={{ productId: product.id }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block"
                           >
-                            {product.name}
-                          </h3>
+                            <h3
+                              className="text-xs md:text-sm font-normal text-[#2A2623] font-serif leading-snug group-hover:text-[#2e0e43] transition-colors duration-300 line-clamp-2"
+                            >
+                              {product.name}
+                            </h3>
+                          </Link>
                         </div>
 
                         <div className="flex items-center justify-center gap-2 pt-2">

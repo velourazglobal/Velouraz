@@ -18,8 +18,15 @@ import {
 } from "lucide-react";
 import Breadcrumb from "../components/Breadcrumb";
 import { motion } from "framer-motion";
+import useSEO from "../hooks/useSEO";
 
 const OrderSuccess = () => {
+  useSEO({
+    title: "Order Confirmation",
+    description: "Your Velouraz order confirmation and summary.",
+    canonical: "/shop",
+    noIndex: true,
+  });
   const { id } = useParams();
   const location = useLocation();
   const [order, setOrder] = useState(null);
@@ -109,6 +116,7 @@ const OrderSuccess = () => {
     <div className="min-h-screen bg-[#FDFBF7] font-sans text-[#2A2623]">
       <Breadcrumb
         title="Order Confirmation"
+        headingAs="p"
         subtitle="Thank you for choosing VELOURAZ"
         bgImage="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&q=80&w=1600"
         links={[

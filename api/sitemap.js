@@ -12,7 +12,10 @@
  * Required env vars: VITE_FIREBASE_PROJECT_ID, VITE_SITE_URL
  */
 
-const SITE_URL = process.env.VITE_SITE_URL || 'https://thevelouraz.com';
+import { buildSlugLookup, getProductPath, getBlogPath } from '../src/utils/slug.js';
+
+const RAW_SITE_URL = (process.env.VITE_SITE_URL || 'https://www.thevelouraz.com').replace(/\/+$/, '');
+const SITE_URL = RAW_SITE_URL.replace(/^https:\/\/thevelouraz\.com$/i, 'https://www.thevelouraz.com');
 const FIREBASE_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID;
 
 if (!FIREBASE_PROJECT_ID) {
@@ -40,6 +43,9 @@ const STATIC_PAGES = [
     { path: '/shop?country=Japan', changefreq: 'weekly', priority: '0.7' },
     { path: '/about', changefreq: 'monthly', priority: '0.8' },
     { path: '/contact', changefreq: 'monthly', priority: '0.7' },
+    { path: '/faq', changefreq: 'monthly', priority: '0.75' },
+    { path: '/world-edit', changefreq: 'weekly', priority: '0.8' },
+    { path: '/world-edit/india', changefreq: 'weekly', priority: '0.75' },
     { path: '/blog', changefreq: 'weekly', priority: '0.7' },
     { path: '/gallery', changefreq: 'weekly', priority: '0.6' },
     { path: '/privacy-policy', changefreq: 'yearly', priority: '0.4' },
@@ -57,19 +63,27 @@ async function fetchFirestoreCollection(collectionName) {
         return [];
     }
     try {
-        const url = `${FIRESTORE_BASE}/${collectionName}?pageSize=300`;
-        const response = await fetch(url, {
-            headers: { 'Accept': 'application/json' },
-            signal: AbortSignal.timeout(8000), // 8s timeout
-        });
+        const documents = [];
+        let pageToken = '';
+        for (let page = 0; page < 10; page += 1) {
+            const url = `${FIRESTORE_BASE}/${collectionName}?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+            const response = await fetch(url, {
+                headers: { 'Accept': 'application/json' },
+                signal: AbortSignal.timeout(8000),
+            });
 
-        if (!response.ok) {
-            console.warn(`Firestore fetch failed for ${collectionName}: ${response.status}`);
-            return [];
+            if (!response.ok) {
+                console.warn(`Firestore fetch failed for ${collectionName}: ${response.status}`);
+                break;
+            }
+
+            const data = await response.json();
+            if (Array.isArray(data.documents) && data.documents.length > 0) {
+                documents.push(...data.documents);
+            }
+            if (!data.nextPageToken) break;
+            pageToken = data.nextPageToken;
         }
-
-        const data = await response.json();
-        const documents = data.documents || [];
 
         return documents.map((doc) => {
             const id = doc.name.split('/').pop();
@@ -191,9 +205,10 @@ export default async function handler(req, res) {
 
     if (publishedProducts.length > 0) {
         xml += `\n  <!-- ═══ PRODUCT PAGES (${publishedProducts.length} products) ═══ -->\n`;
+        const { idToSlug: productSlugMap } = buildSlugLookup(products, 'name');
 
         for (const product of publishedProducts) {
-            const productUrl = `${SITE_URL}/product/${product.id}`;
+            const productUrl = `${SITE_URL}${getProductPath(product, productSlugMap)}`;
             const lastmod = toISODate(product.updatedAt || product.createdAt);
 
             // Get best image URL for image sitemap
@@ -230,9 +245,10 @@ export default async function handler(req, res) {
 
     if (publishedBlogs.length > 0) {
         xml += `\n  <!-- ═══ BLOG POSTS (${publishedBlogs.length} posts) ═══ -->\n`;
+        const { idToSlug: blogSlugMap } = buildSlugLookup(blogs, 'title');
 
         for (const blog of publishedBlogs) {
-            const blogUrl = `${SITE_URL}/blog/${blog.id}`;
+            const blogUrl = `${SITE_URL}${getBlogPath(blog, blogSlugMap)}`;
             const lastmod = toISODate(blog.updatedAt || blog.createdAt);
 
             xml += buildUrlEntry({

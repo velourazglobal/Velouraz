@@ -24,8 +24,15 @@ import {
 import Breadcrumb from "../components/Breadcrumb";
 import { trackShiprocketOrder } from "../services/shiprocketService";
 import { generateInvoicePDF } from "../utils/invoice";
+import useSEO from "../hooks/useSEO";
 
 const OrderTracking = () => {
+  useSEO({
+    title: "Track Order",
+    description: "Track your Velouraz shipment status.",
+    canonical: "/track-order",
+    noIndex: true,
+  });
   const { id: routeId } = useParams();
   const [searchParams] = useSearchParams();
   const queryId = searchParams.get("id") || routeId || "";
@@ -120,6 +127,7 @@ const OrderTracking = () => {
 
       <Breadcrumb
         title="Live Shipment Tracking"
+        headingAs="p"
         subtitle="Real-time Shiprocket logistics tracking for your handcrafted Velouraz orders."
         bgImage="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&q=80&w=1600"
         links={breadcrumbLinks}

@@ -108,7 +108,11 @@ const Footer = () => {
                 <img
                   src="/img/logo.png"
                   alt="VELOURAZ"
-                  className="h-14 lg:h-16 object-contain group-hover:opacity-85 transition-opacity"
+                  width={180}
+                  height={64}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-14 lg:h-16 w-auto object-contain group-hover:opacity-85 transition-opacity"
                 />
               </Link>
 

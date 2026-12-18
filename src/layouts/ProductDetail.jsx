@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { db } from "../components/Firebase";
 import { doc, onSnapshot, collection, getDocs, query, where, limit } from "firebase/firestore";
+import { resolveProductByParam } from "../services/productService";
+import { getProductPath } from "../utils/slug";
 import { useAuth } from "../components/useAuth";
 import { useStore } from '../hooks/useStore';
 import { motion, AnimatePresence } from "framer-motion";
@@ -18,11 +20,15 @@ import useSEO from "../hooks/useSEO";
 import { checkCourierServiceability } from "../services/shiprocketService";
 
 const ProductDetail = () => {
-  const { id } = useParams();
+  const { slug, id } = useParams();
+  const routeParam = slug || id;
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
 
   const [product, setProduct] = useState(null);
+  const [resolvedProductId, setResolvedProductId] = useState(null);
+  const [slugLookupMap, setSlugLookupMap] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('details');
   const [quantity, setQuantity] = useState(1);
@@ -50,78 +56,136 @@ const ProductDetail = () => {
 
   const { addToCart, addToWishlist, isInCart, isInWishlist } = useStore();
 
+  const canonicalPath = product
+    ? getProductPath(product, slugLookupMap)
+    : (routeParam ? `/product/${routeParam}` : '/shop');
+
   // Dynamic per-product SEO
   useSEO({
     title: product
       ? `${product.name} - ${product.category || 'Jewellery'} by Velouraz`
-      : 'Jewellery by Velouraz',
+      : (loading ? 'Jewellery by Velouraz' : 'Product Unavailable'),
     description: product
-      ? `${product.description ? product.description.slice(0, 155).replace(/\n/g, ' ') + '...' : `Shop ${product.name} from the Velouraz ${product.collectionName || ''} collection. Globally curated, handcrafted jewellery delivered across India.`}`
+      ? `${product.description ? product.description.slice(0, 152).replace(/\n/g, ' ') + '...' : `Shop ${product.name} from the Velouraz ${product.collectionName || ''} collection. Handcrafted jewellery delivered across India.`}`
       : 'Shop fine jewellery from Velouraz. Globally curated, handcrafted pieces delivered across India.',
     keywords: product
       ? `${product.name}, ${product.category || ''} india, ${product.collectionName || ''}, ${(product.tags || []).join(', ')}, velouraz, buy jewellery india`
       : 'velouraz jewellery',
-    canonical: product ? `/product/${product.id}` : '/shop',
-    ogType: 'product',
+    canonical: canonicalPath,
+    ogType: product ? 'product' : 'website',
     ogImage: product?.primaryImage || product?.image || product?.images?.[0] || undefined,
-    structuredData: product ? {
-      "@context": "https://schema.org",
-      "@type": "Product",
-      "name": product.name,
-      "description": (product.description || '').replace(/\n/g, ' '),
-      "image": product.images && product.images.length > 0 ? product.images : [product.image || product.primaryImage].filter(Boolean),
-      "sku": product.sku || product.id,
-      "brand": {
-        "@type": "Brand",
-        "name": product.brand || "Velouraz"
+    noIndex: !loading && !product,
+    structuredData: product ? [
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": product.name,
+        "description": (product.description || '').replace(/\n/g, ' '),
+        "image": product.images && product.images.length > 0 ? product.images : [product.image || product.primaryImage].filter(Boolean),
+        "sku": product.sku || product.id,
+        "brand": {
+          "@type": "Brand",
+          "name": product.brand || "Velouraz"
+        },
+        "offers": {
+          "@type": "Offer",
+          "url": `https://www.thevelouraz.com${canonicalPath}`,
+          "priceCurrency": "INR",
+          "price": Number(product.price || 0),
+          "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
+          "availability": Number(product.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          "seller": { "@type": "Organization", "name": "Velouraz" },
+          "itemCondition": "https://schema.org/NewCondition",
+          "shippingDetails": {
+            "@type": "OfferShippingDetails",
+            "shippingRate": { "@type": "MonetaryAmount", "value": Number(product.price || 0) >= 1999 ? 0 : 99, "currency": "INR" },
+            "deliveryTime": { "@type": "ShippingDeliveryTime", "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "DAY" }, "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 3, "unitCode": "DAY" } }
+          }
+        },
+        "category": product.category || 'Jewellery'
       },
-      "offers": {
-        "@type": "Offer",
-        "url": `https://thevelouraz.com/product/${product.id}`,
-        "priceCurrency": "INR",
-        "price": Number(product.price || 0),
-        "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
-        "availability": Number(product.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-        "seller": { "@type": "Organization", "name": "Velouraz" },
-        "itemCondition": "https://schema.org/NewCondition",
-        "shippingDetails": {
-          "@type": "OfferShippingDetails",
-          "shippingRate": { "@type": "MonetaryAmount", "value": 0, "currency": "INR" },
-          "deliveryTime": { "@type": "ShippingDeliveryTime", "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "DAY" }, "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 3, "unitCode": "DAY" } }
-        }
-      },
-      "category": product.category || 'Jewellery'
-    } : null
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.thevelouraz.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://www.thevelouraz.com/shop" },
+          { "@type": "ListItem", "position": 3, "name": product.name, "item": `https://www.thevelouraz.com${canonicalPath}` }
+        ]
+      }
+    ] : null
   });
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!routeParam) return undefined;
+    let isCancelled = false;
+    let unsubscribe = null;
+
     setLoading(true);
-    const ref = doc(db, "products", id);
-    const unsubscribe = onSnapshot(ref, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        setProduct({ id: snap.id, ...data });
-        const actualStock = Number(data.stock || 0);
-        if (actualStock > 0) {
-          setQuantity((prev) => Math.min(prev, actualStock));
+    setSelectedImageIndex(0);
+
+    resolveProductByParam(routeParam, location.state?.productId)
+      .then((resolved) => {
+        if (isCancelled) return;
+        if (!resolved) {
+          setProduct(null);
+          setResolvedProductId(null);
+          setLoading(false);
+          return;
         }
-      } else {
+
+        setSlugLookupMap(resolved.idToSlug);
+        setResolvedProductId(resolved.id);
+        setProduct(resolved.product);
+        const initialStock = Number(resolved.product?.stock || 0);
+        if (initialStock > 0) {
+          setQuantity((prev) => Math.min(prev, initialStock));
+        }
+        setLoading(false);
+
+        if (resolved.canonicalSlug && routeParam !== resolved.canonicalSlug) {
+          navigate(`/product/${resolved.canonicalSlug}`, {
+            replace: true,
+            state: { productId: resolved.id }
+          });
+        }
+
+        const ref = doc(db, "products", resolved.id);
+        unsubscribe = onSnapshot(ref, (snap) => {
+          if (isCancelled) return;
+          if (snap.exists() && !snap.data()?.deleted) {
+            const data = snap.data();
+            setProduct({ id: snap.id, ...data });
+            const actualStock = Number(data.stock || 0);
+            if (actualStock > 0) {
+              setQuantity((prev) => Math.min(prev, actualStock));
+            }
+          } else {
+            setProduct(null);
+          }
+          setLoading(false);
+        }, (e) => {
+          console.error("Error listening to product:", e);
+        });
+      })
+      .catch((e) => {
+        if (isCancelled) return;
+        console.error("Error resolving product:", e);
         setProduct(null);
-      }
-      setLoading(false);
-    }, (e) => {
-      console.error("Error listening to product:", e);
-      setProduct(null);
-      setLoading(false);
-    });
+        setResolvedProductId(null);
+        setLoading(false);
+      });
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    return () => unsubscribe();
-  }, [id]);
+    return () => {
+      isCancelled = true;
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, [routeParam, location.state?.productId, navigate]);
 
   // Fetch Related Products (same category) & Same Country Products
   useEffect(() => {
+    const currentId = product?.id || resolvedProductId;
     const fetchRelated = async () => {
       setRelatedLoading(true);
       try {
@@ -136,7 +200,7 @@ const ProductDetail = () => {
         const catSnap = await getDocs(catQuery);
         const catList = catSnap.docs
           .map(d => ({ id: d.id, ...d.data() }))
-          .filter(p => p.id !== id && !p.deleted);
+          .filter(p => p.id !== currentId && !p.deleted);
         setRelatedProducts(catList.slice(0, 5));
 
         // Targeted country query if country specified
@@ -149,7 +213,7 @@ const ProductDetail = () => {
           const countrySnap = await getDocs(countryQuery);
           const countryList = countrySnap.docs
             .map(d => ({ id: d.id, ...d.data() }))
-            .filter(p => p.id !== id && !p.deleted);
+            .filter(p => p.id !== currentId && !p.deleted);
           setSameCountryProducts(countryList.slice(0, 5));
         } else {
           setSameCountryProducts([]);
@@ -161,7 +225,7 @@ const ProductDetail = () => {
       }
     };
     if (product) fetchRelated();
-  }, [id, product]);
+  }, [resolvedProductId, product]);
 
   const imageUrls = useMemo(() => {
     if (!product) return [];
@@ -362,16 +426,26 @@ const ProductDetail = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FBF9F5] flex flex-col items-center justify-center gap-6">
-        <div className="relative flex items-center justify-center">
-          <div className="w-16 h-16 border-2 border-[#D4B483]/20 border-t-[#C8A46A] rounded-full animate-spin" />
-          <Gem size={22} className="absolute text-[#C8A46A] animate-pulse" />
+      <div key="pd-loading" className="min-h-screen bg-[#FBF9F5] font-sans text-[#14111E]">
+        <div className="relative w-full min-h-[231px] bg-[#120E15] py-8 pt-[170px] pb-10 border-b border-[#C8A97A]/20 text-center overflow-hidden">
+          <div className="relative z-10 flex items-center justify-center">
+            <div className="h-5 w-48 mx-auto rounded bg-white/10 animate-pulse" />
+          </div>
         </div>
-        <div className="text-center space-y-1">
-          <p className="text-xs uppercase tracking-[0.35em] text-[#14111E] font-semibold font-sans">
-            VELOURAZ
-          </p>
-          <p className="text-xs text-[#8C7A6B] font-serif italic">Unveiling Masterpiece Creation...</p>
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 pt-6 lg:pt-10 pb-36">
+          <div className="mb-6 h-9 w-24 rounded-full bg-[#EFE8DC] animate-pulse" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
+            <div className="lg:col-span-7">
+              <div className="aspect-[4/5] rounded-3xl bg-[#F3ECE1] border border-[#E5D7C5]/80 animate-pulse" />
+            </div>
+            <div className="lg:col-span-5 space-y-6 pt-2">
+              <div className="h-6 w-32 rounded bg-[#EFE8DC] animate-pulse" />
+              <div className="h-10 w-3/4 rounded bg-[#EFE8DC] animate-pulse" />
+              <div className="h-10 w-36 rounded bg-[#EFE8DC] animate-pulse" />
+              <div className="h-28 w-full rounded-2xl bg-[#EFE8DC]/70 animate-pulse" />
+              <div className="h-14 w-full rounded-xl bg-[#EFE8DC] animate-pulse" />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -381,7 +455,7 @@ const ProductDetail = () => {
     return (
       <div className="min-h-screen bg-[#FBF9F5] flex flex-col items-center justify-center gap-6 text-center p-6 pt-36">
         <Gem size={52} className="text-[#C8A46A]/60" />
-        <h2 className="font-serif text-3xl sm:text-4xl text-[#14111E] font-normal">Creation unavailable or archived.</h2>
+        <h1 className="font-serif text-3xl sm:text-4xl text-[#14111E] font-normal">Creation unavailable or archived.</h1>
         <p className="text-sm text-[#786C60] max-w-sm font-serif italic">Explore our boutique collections for handcrafted fine creations.</p>
         <button
           onClick={() => navigate('/shop')}
@@ -396,10 +470,10 @@ const ProductDetail = () => {
   const isOutOfStock = product.inStock === false || product.isOutOfStock === true || (product.stock !== undefined && Number(product.stock) <= 0);
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] font-sans text-[#14111E] selection:bg-[#14111E] selection:text-[#FBF9F5]">
+    <div key="pd-loaded" className="min-h-screen bg-[#FBF9F5] font-sans text-[#14111E] selection:bg-[#14111E] selection:text-[#FBF9F5]">
 
       {/* Exact High Luxury Header Banner (Preserved Hero Breadcrumb Banner) */}
-      <div className="relative w-full bg-[#120E15] py-8 pt-[170px] pb-10 border-b border-[#C8A46A]/20 text-center overflow-hidden">
+      <div className="relative w-full min-h-[231px] bg-[#120E15] py-8 pt-[170px] pb-10 border-b border-[#C8A46A]/20 text-center overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(200,169,122,0.14),transparent_75%)] pointer-events-none" />
         <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:3rem_3rem] pointer-events-none opacity-40" />
 
@@ -914,7 +988,7 @@ const ProductDetail = () => {
                     {relatedProducts.map((rel) => (
                       <div
                         key={rel.id}
-                        onClick={() => navigate(`/product/${rel.id}`)}
+                        onClick={() => navigate(getProductPath(rel, slugLookupMap), { state: { productId: rel.id } })}
                         className="group bg-white rounded-xl border border-[#E5D7C5] overflow-hidden cursor-pointer shadow-xs hover:shadow-lg hover:border-[#C8A46A] transition-all duration-400 flex flex-col"
                       >
                         <div className="aspect-square bg-[#F6F2EC] overflow-hidden relative">
@@ -940,9 +1014,16 @@ const ProductDetail = () => {
                           <span className="text-[14px] uppercase tracking-[0.2em] font-semibold text-[#C8A46A] font-sans truncate">
                             {rel.category || 'Velouraz'}
                           </span>
-                          <h4 className="font-serif text-[14px] font-normal text-[#14111E] group-hover:text-[#C8A46A] transition-colors line-clamp-1 leading-snug">
-                            {rel.name}
-                          </h4>
+                          <Link
+                            to={getProductPath(rel, slugLookupMap)}
+                            state={{ productId: rel.id }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block"
+                          >
+                            <h4 className="font-serif text-[14px] font-normal text-[#14111E] group-hover:text-[#C8A46A] transition-colors line-clamp-1 leading-snug">
+                              {rel.name}
+                            </h4>
+                          </Link>
                           <div className="flex items-baseline gap-1.5 mt-0.5">
                             <span className="text-[14px] font-bold text-[#14111E] font-sans">₹{Number(rel.price).toLocaleString()}</span>
                             {rel.original_price > rel.price && (
@@ -1002,7 +1083,7 @@ const ProductDetail = () => {
                     {sameCountryProducts.map((rel) => (
                       <div
                         key={rel.id}
-                        onClick={() => navigate(`/product/${rel.id}`)}
+                        onClick={() => navigate(getProductPath(rel, slugLookupMap), { state: { productId: rel.id } })}
                         className="group bg-white rounded-xl border border-[#E5D7C5] overflow-hidden cursor-pointer shadow-xs hover:shadow-lg hover:border-[#C8A46A] transition-all duration-400 flex flex-col"
                       >
                         <div className="aspect-square bg-[#F6F2EC] overflow-hidden relative">
@@ -1028,9 +1109,16 @@ const ProductDetail = () => {
                           <span className="text-[14px] uppercase tracking-[0.2em] font-semibold text-[#C8A46A] font-sans truncate">
                             {rel.category || 'Velouraz'}
                           </span>
-                          <h4 className="font-serif text-[14px] font-normal text-[#14111E] group-hover:text-[#C8A46A] transition-colors line-clamp-1 leading-snug">
-                            {rel.name}
-                          </h4>
+                          <Link
+                            to={getProductPath(rel, slugLookupMap)}
+                            state={{ productId: rel.id }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block"
+                          >
+                            <h4 className="font-serif text-[14px] font-normal text-[#14111E] group-hover:text-[#C8A46A] transition-colors line-clamp-1 leading-snug">
+                              {rel.name}
+                            </h4>
+                          </Link>
                           <div className="flex items-baseline gap-1.5 mt-0.5">
                             <span className="text-[14px] font-bold text-[#14111E] font-sans">₹{Number(rel.price).toLocaleString()}</span>
                             {rel.original_price > rel.price && (

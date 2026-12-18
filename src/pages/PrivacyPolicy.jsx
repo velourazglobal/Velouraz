@@ -30,7 +30,7 @@ const PrivacyPolicy = () => {
       <Breadcrumb
         title="Privacy Policy"
         subtitle="The Privacy Policy describes that by using our website you acknowledge that you have read and understood this Privacy Policy."
-        bgImage="https://images.unsplash.com/photo-1544027993-37dbfe43552e?auto=format&fit=crop&q=80&w=1600"
+        bgImage="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&q=80&w=1600"
         links={breadcrumbLinks}
       />
 

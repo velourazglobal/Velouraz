@@ -3,6 +3,7 @@ import { useAuth } from '../components/useAuth';
 import { db } from '../components/Firebase';
 import { doc, setDoc, deleteDoc, collection, onSnapshot, getDocs, writeBatch } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
+import { getBaseSlug } from '../utils/slug';
 
 const StoreContext = createContext(null);
 
@@ -92,6 +93,7 @@ export const StoreProvider = ({ children }) => {
 
     const item = {
       id: product.id,
+      slug: getBaseSlug(product, 'name'),
       name: product.name,
       price: Number(product.price) || 0,
       original_price: Number(product.original_price) || 0,
@@ -188,6 +190,7 @@ export const StoreProvider = ({ children }) => {
 
     const item = {
       id: product.id,
+      slug: getBaseSlug(product, 'name'),
       name: product.name,
       price: product.price,
       image: product.image || product.images?.[0] || "",

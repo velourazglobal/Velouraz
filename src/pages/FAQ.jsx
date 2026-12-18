@@ -83,8 +83,20 @@ const FAQ = () => {
 
   useSEO({
     title: "Frequently Asked Questions | VELOURAZ Atelier",
-    description: "Find answers to commonly asked questions about Velouraz global jewellery, shipping times, returns, unboxing requirements, materials, and care guidelines.",
-    canonical: "/faq"
+    description: "Find answers about Velouraz jewellery, insured delivery, 5-day replacement policy, unboxing video requirements, payments & care.",
+    canonical: "/faq",
+    structuredData: {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": ALL_FAQS.map((item) => ({
+        "@type": "Question",
+        "name": item.question,
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": item.answer
+        }
+      }))
+    }
   });
 
   const filteredFaqs = useMemo(() => {

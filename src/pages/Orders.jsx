@@ -59,6 +59,7 @@ import {
   parseDateMs,
   formatINR,
 } from "../components/account/accountHelpers";
+import useSEO from "../hooks/useSEO";
 
 const isConfirmedOrPaidOrder = (order) => {
   if (!order) return false;
@@ -79,6 +80,12 @@ const ORDER_TABS = [
 ];
 
 const Orders = () => {
+  useSEO({
+    title: "My Orders",
+    description: "View and track your Velouraz orders.",
+    canonical: "/orders",
+    noIndex: true,
+  });
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();

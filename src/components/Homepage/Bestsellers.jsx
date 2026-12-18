@@ -9,6 +9,7 @@ import { useStore } from '../../hooks/useStore';
 import AddToCartModal from '../AddToCartModal';
 import OptimizedImage from '../common/OptimizedImage';
 import { isProductBestseller, listenToProducts } from '../../services/productService';
+import { buildSlugLookup, getProductPath } from '../../utils/slug';
 
 import 'swiper/css';
 import 'swiper/css/navigation';
@@ -34,6 +35,7 @@ const SkeletonCard = () => (
 const BestSellers = () => {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
+  const [slugMap, setSlugMap] = useState(null);
   const [loading, setLoading] = useState(true);
   const [wishlistLoadings, setWishlistLoadings] = useState({});
   const [cartLoadings, setCartLoadings] = useState({});
@@ -52,6 +54,7 @@ const BestSellers = () => {
     setLoading(true);
     const unsubscribe = listenToProducts(
       (allProducts) => {
+        setSlugMap(buildSlugLookup(allProducts, 'name').idToSlug);
         const filtered = allProducts.filter(isProductBestseller);
         setProducts(filtered);
         setLoading(false);
@@ -62,6 +65,7 @@ const BestSellers = () => {
           const snap = await getDocs(collection(db, "products"));
           if (!snap.empty) {
             const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(p => !p.deleted);
+            setSlugMap(buildSlugLookup(list, 'name').idToSlug);
             setProducts(list.filter(isProductBestseller));
           } else {
             setProducts([]);
@@ -201,19 +205,29 @@ const BestSellers = () => {
                   <SwiperSlide key={product.id || index}>
                     <div
                       className="group flex flex-col h-full rounded-2xl border border-[#EBE3D8] bg-white overflow-hidden shadow-xs hover:shadow-xl hover:border-[#B58E58] transition-all duration-500 cursor-pointer"
-                      onClick={() => navigate(`/product/${product.id}`)}
+                      onClick={() => navigate(getProductPath(product, slugMap), { state: { productId: product.id } })}
                     >
                       {/* Image Container */}
                       <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[#FAF6F0]">
-                        <OptimizedImage
-                          src={product.image || product.images?.[0] || 'img/jewellery/j.png'}
-                          alt={product.name}
-                          preset="productCard"
-                          widths={[320, 440, 640]}
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          aspectRatio="4/4.3"
-                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
+                        <Link
+                          to={getProductPath(product, slugMap)}
+                          state={{ productId: product.id }}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={product.name}
+                          className="block w-full h-full"
+                        >
+                          <OptimizedImage
+                            src={product.image || product.images?.[0] || 'img/jewellery/j.png'}
+                            alt={product.name}
+                            preset="productCard"
+                            width={480}
+                            height={516}
+                            widths={[320, 440, 640]}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            aspectRatio="4/4.3"
+                            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
+                        </Link>
 
                         {/* Hover Overlay */}
                         <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
@@ -275,9 +289,16 @@ const BestSellers = () => {
                           <span className="text-[14px] font-bold tracking-[0.25em] text-[#B58E58] block mb-1 uppercase">
                             {product.brand || "VELOURAZ"}
                           </span>
-                          <h3 className="text-[14px] sm:text-[15px] font-serif font-medium text-[#222222] group-hover:text-[#2E0E43] leading-snug line-clamp-1 mb-2.5 transition-colors">
-                            {product.name}
-                          </h3>
+                          <Link
+                            to={getProductPath(product, slugMap)}
+                            state={{ productId: product.id }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block"
+                          >
+                            <h3 className="text-[14px] sm:text-[15px] font-serif font-medium text-[#222222] group-hover:text-[#2E0E43] leading-snug line-clamp-1 mb-2.5 transition-colors">
+                              {product.name}
+                            </h3>
+                          </Link>
                         </div>
 
                         {/* Price */}

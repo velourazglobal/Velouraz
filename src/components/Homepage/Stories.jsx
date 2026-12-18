@@ -25,7 +25,7 @@ const blogPosts = [
     id: 3,
     title: "5 Timeless Jewellery Pieces Every Woman Should Own",
     date: "MAY 10, 2024",
-    image: "https://images.unsplash.com/photo-1626497748470-283424659b83?auto=format&fit=crop&q=80&w=800",
+    image: "https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&q=80&w=800",
   }
 ];
 

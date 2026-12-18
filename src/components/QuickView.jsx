@@ -3,6 +3,7 @@ import { X, ShoppingBag, Heart, Loader2 } from "lucide-react";
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../hooks/useStore';
 import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, handleImageError } from '../config/cloudinary';
+import { getProductPath } from '../utils/slug';
 
 const QuickView = ({ product, onClose }) => {
   const { addToCart, addToWishlist, isInCart, isInWishlist } = useStore();
@@ -162,7 +163,7 @@ const QuickView = ({ product, onClose }) => {
                 {/* Buttons */}
                 <div className="flex gap-4">
                   <button
-                    onClick={() => navigate(`/product/${product.id}`)}
+                    onClick={() => navigate(getProductPath(product), { state: { productId: product.id } })}
                     className="flex-1 px-6 py-4 rounded-2xl bg-[#4A4A4A] text-white font-black uppercase tracking-wider hover:bg-[#2A2A2A] transition-all transform active:scale-95 shadow-lg shadow-[#4A4A4A]/20"
                   >
                     View Full Details

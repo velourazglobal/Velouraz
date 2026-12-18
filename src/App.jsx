@@ -1,14 +1,12 @@
 import "./App.css";
-import { Suspense, lazy } from "react";
-import { useState, useEffect } from "react";
+import { Suspense, lazy, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import AuthProvider from "./components/AuthProvider";
 import { StoreProvider } from "./hooks/useStore";
 import ScrollToTop from "./components/ScrollToTop";
 import Preloader from "./pages/Preloader";
-
 
 
 
@@ -20,7 +18,11 @@ const Signup = lazy(() => import("./components/Signup"));
 const Cart = lazy(() => import("./layouts/Cart"));
 const Wishlist = lazy(() => import("./components/Wishlist"));
 const ProductDetail = lazy(() => import("./layouts/ProductDetail"));
-const QuickView = lazy(() => import("./components/QuickView"));
+const QuickViewRedirect = () => {
+  const { slug, id } = useParams();
+  const key = slug || id;
+  return <Navigate to={key ? `/product/${key}` : "/shop"} replace />;
+};
 const Account = lazy(() => import("./pages/Account"));
 const Orders = lazy(() => import("./pages/Orders"));
 const OrderTracking = lazy(() => import("./pages/OrderTracking"));
@@ -84,13 +86,13 @@ const AppRoutes = () => {
           <Route path="/contact" element={<Contact />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/shop" element={<Shop />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
-          <Route path="/product/:id/quickview" element={<QuickView />} />
+          <Route path="/product/:slug" element={<ProductDetail />} />
+          <Route path="/product/:slug/quickview" element={<QuickViewRedirect />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
           <Route path="/return-policy" element={<ReturnPolicy />} />
           <Route path="/blog" element={<Blog />} />
-          <Route path="/blog/:id" element={<BlogDetail />} />
+          <Route path="/blog/:slug" element={<BlogDetail />} />
           <Route path="/journal" element={<Blog />} />
           <Route path="/world-edit" element={<WorldEdit />} />
           <Route path="/world-edit/india" element={<IndiaEdit />} />
@@ -109,10 +111,9 @@ const AppRoutes = () => {
 
 function App() {
   const [isPreloaderDone, setIsPreloaderDone] = useState(false);
-
   return (
     <>
-      {!isPreloaderDone && <Preloader onComplete={() => setIsPreloaderDone(true)} />}
+    {!isPreloaderDone && <Preloader onComplete={() => setIsPreloaderDone(true)} />}
       <AuthProvider>
         <BrowserRouter>
           <StoreProvider>

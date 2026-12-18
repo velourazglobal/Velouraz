@@ -4,8 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles, Gem, Crown } from 'lucide-react';
 import Breadcrumb from '../components/Breadcrumb';
+import useSEO from '../hooks/useSEO';
 
 const IndiaEdit = () => {
+  useSEO({
+    title: 'The India Edit - Curated Indian Heritage Jewellery',
+    description: 'Explore The India Edit at Velouraz featuring handcrafted silver statements, Jadau, Kundan & Polki heritage-inspired collections.',
+    keywords: 'velouraz india edit, indian jewellery collection, kundan jadau jewellery india, velouraz collections',
+    canonical: '/world-edit/india',
+  });
   const navigate = useNavigate();
   const [hoveredCard, setHoveredCard] = useState(null);
 
@@ -23,6 +30,7 @@ const IndiaEdit = () => {
       {/* Hero Banner Section */}
       <Breadcrumb
         title="The India Edit"
+        headingAs="p"
         subtitle="Exploring royal courts, artisanal silver craft, uncut Polki diamonds & timeless Indian high jewellery."
         bgImage="https://res.cloudinary.com/dcjn4y284/image/upload/v1787672225/india_yqlodw.png"
         links={[

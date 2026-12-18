@@ -11,14 +11,14 @@ import useSEO from '../hooks/useSEO';
 const Contact = () => {
   useSEO({
     title: 'Contact Us - Get in Touch with Velouraz',
-    description: 'Have a question about a piece or need help with your order? Reach out to the Velouraz team by email, phone or WhatsApp. We are available Monday to Saturday, 10am to 7pm IST.',
+    description: 'Contact Velouraz for order support, custom jewellery inquiries, or client concierge assistance.',
     keywords: 'contact velouraz, velouraz customer support, jewellery brand contact india, velouraz whatsapp, velouraz email, velouraz indore',
     canonical: '/contact',
     structuredData: {
       "@context": "https://schema.org",
       "@type": "ContactPage",
       "name": "Contact Velouraz",
-      "url": "https://thevelouraz.com/contact",
+      "url": "https://www.thevelouraz.com/contact",
       "description": "Contact the Velouraz team for order support, custom inquiries or general information about our jewellery collections."
     }
   });
@@ -78,7 +78,7 @@ const Contact = () => {
       <Breadcrumb
         title="Contact us"
         subtitle="We are at your service for personal advice, order inquiries, or bespoke creations."
-        bgImage="https://images.unsplash.com/photo-1594913785162-e6785311bc51?auto=format&fit=crop&q=80&w=1600"
+        bgImage="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&q=80&w=1600"
         links={breadcrumbLinks}
       />
 

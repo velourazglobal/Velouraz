@@ -61,6 +61,7 @@ import {
   formatINR,
   parseDateMs,
 } from "../components/account/accountHelpers";
+import useSEO from "../hooks/useSEO";
 
 const VALID_TABS = new Set(["dashboard", "orders", "returns", "addresses", "invoices", "profile"]);
 
@@ -92,6 +93,12 @@ const ORDER_HISTORY_TABS = [
 ];
 
 const Account = () => {
+  useSEO({
+    title: "My Account",
+    description: "Manage your Velouraz orders, saved addresses, and account profile.",
+    canonical: "/account",
+    noIndex: true,
+  });
   const { user, loading: authLoading, logout, deleteAccount, changePassword } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();

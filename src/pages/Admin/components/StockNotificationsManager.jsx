@@ -6,6 +6,7 @@ import {
   MessageSquare, User, Filter, AlertCircle, Sparkles, Check
 } from "lucide-react";
 import { getOptimizedImageUrl } from "../../../config/cloudinary";
+import { getProductPath } from "../../../utils/slug";
 
 const StockNotificationsManager = ({ isDarkMode }) => {
   const [requests, setRequests] = useState([]);
@@ -194,15 +195,21 @@ const StockNotificationsManager = ({ isDarkMode }) => {
                 ? new Date(req.createdAt).toLocaleString()
                 : "Recent";
 
+            const productUrlPath = getProductPath({
+              id: req.productId,
+              name: req.productName,
+              slug: req.productSlug,
+            });
+
             const whatsappMessage = encodeURIComponent(
-              `Hi ${req.userName || "Valued Client"},\nGreat news from Velouraz! The creation "${req.productName}" you requested is now back in stock.\n\nShop now: https://thevelouraz.com/product/${req.productId}`
+              `Hi ${req.userName || "Valued Client"},\nGreat news from Velouraz! The creation "${req.productName}" you requested is now back in stock.\n\nShop now: https://www.thevelouraz.com${productUrlPath}`
             );
 
             const mailtoSubject = encodeURIComponent(
               `Back in Stock: ${req.productName} at Velouraz`
             );
             const mailtoBody = encodeURIComponent(
-              `Dear ${req.userName || "Valued Client"},\n\nWe are delighted to inform you that "${req.productName}" is back in stock at VELOURAZ.\n\nYou can order it now at: https://thevelouraz.com/product/${req.productId}\n\nWarm regards,\nVELOURAZ Concierge`
+              `Dear ${req.userName || "Valued Client"},\n\nWe are delighted to inform you that "${req.productName}" is back in stock at VELOURAZ.\n\nYou can order it now at: https://www.thevelouraz.com${productUrlPath}\n\nWarm regards,\nVELOURAZ Concierge`
             );
 
             return (
@@ -234,7 +241,7 @@ const StockNotificationsManager = ({ isDarkMode }) => {
                         ₹{Number(req.productPrice || 0).toLocaleString()}
                       </p>
                       <a
-                        href={`/product/${req.productId}`}
+                        href={productUrlPath}
                         target="_blank"
                         rel="noreferrer"
                         className="text-[11px] font-medium text-blue-600 hover:underline inline-flex items-center gap-1"

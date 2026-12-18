@@ -4,12 +4,19 @@ import { useAuth } from "./useAuth";
 import { Mail, Lock, ArrowRight, ArrowLeft, Home, Eye, EyeOff, AlertCircle, Gem, X, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import OtpModal from "./OtpModal";
+import useSEO from "../hooks/useSEO";
 
 const SERIF = "'Cormorant Garamond', Georgia, serif";
 const GOLD = '#C8A97A';
 const CRIMSON = '#2e0e43';
 
 const Login = () => {
+  useSEO({
+    title: "Sign In",
+    description: "Sign in to your Velouraz account.",
+    canonical: "/login",
+    noIndex: true,
+  });
   const { login, googleSignIn, sendEmailOtp, verifyEmailOtp, resetPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

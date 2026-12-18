@@ -1,36 +1,29 @@
 User-agent: *
 Allow: /
 
-# Block admin and private routes from indexing
+# Block internal admin & API endpoints (customer transactional/auth routes use meta robots="noindex, follow" so crawlers can read the noindex tag)
 Disallow: /admin
 Disallow: /admin/
-Disallow: /super-admin
-Disallow: /super-admin/
-Disallow: /checkout
-Disallow: /checkout/
-Disallow: /account
-Disallow: /account/
-Disallow: /orders
-Disallow: /orders/
-Disallow: /order-success
-Disallow: /order-success/
-Disallow: /order-tracking
-Disallow: /order-tracking/
+Disallow: /superadmin
+Disallow: /superadmin/
+Disallow: /super
+Disallow: /super/
+Disallow: /api/
 
 # Allow all public pages
 Allow: /
 Allow: /shop
 Allow: /about
 Allow: /contact
+Allow: /faq
 Allow: /blog
 Allow: /gallery
+Allow: /world-edit
+Allow: /world-edit/
 Allow: /privacy-policy
 Allow: /return-policy
 Allow: /terms-and-conditions
 Allow: /product/
 
 # Sitemap — dynamically generated, always up-to-date
-Sitemap: https://thevelouraz.com/sitemap.xml
-
-# Crawl delay for polite crawling
-Crawl-delay: 1
+Sitemap: https://www.thevelouraz.com/sitemap.xml

@@ -1,10 +1,12 @@
 import { getOptimizedImageUrl, getImageSrcSet, handleImageError } from '../config/cloudinary';
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../components/Firebase';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, where, limit } from 'firebase/firestore';
 import { Calendar, User, Clock, ArrowLeft, Share2, MessageCircle, Loader2, Sparkles, BookOpen } from 'lucide-react';
 import { motion } from 'framer-motion';
+import useSEO from '../hooks/useSEO';
+import { buildSlugLookup, getBaseSlug, getBlogPath, slugify } from '../utils/slug';
 
 const GOLD = '#C8A97A';
 const SERIF = "'Cormorant Garamond', Georgia, serif";
@@ -85,63 +87,164 @@ Because the foil is pure, refined gold, it creates a tight, highly reflective se
 ];
 
 const BlogDetail = () => {
-  const { id } = useParams();
+  const { slug, id } = useParams();
+  const routeParam = slug || id;
   const navigate = useNavigate();
+  const location = useLocation();
   const [blog, setBlog] = useState(null);
+  const [blogSlugMap, setBlogSlugMap] = useState(null);
   const [loading, setLoading] = useState(true);
   const [relatedBlogs, setRelatedBlogs] = useState([]);
 
   useEffect(() => {
+    let isCancelled = false;
     const fetchBlogDetail = async () => {
       setLoading(true);
       try {
-        const docRef = doc(db, "blogs", id);
-        const docSnap = await getDoc(docRef);
+        let matched = null;
+        const preferredId = location.state?.blogId;
 
-        if (docSnap.exists()) {
-          setBlog({ id: docSnap.id, ...docSnap.data() });
-        } else {
-          // Check fallback
-          const fallback = defaultBlogs.find(b => b.id === id);
-          if (fallback) {
-            setBlog(fallback);
-          } else {
-            setBlog(null);
+        if (preferredId) {
+          const prefSnap = await getDoc(doc(db, "blogs", preferredId));
+          if (prefSnap.exists()) {
+            matched = { id: prefSnap.id, ...prefSnap.data() };
           }
+        }
+
+        if (!matched && routeParam) {
+          const slugQ = await getDocs(
+            query(collection(db, "blogs"), where("slug", "==", routeParam), limit(1))
+          );
+          if (!slugQ.empty) {
+            const firstDoc = slugQ.docs[0];
+            matched = { id: firstDoc.id, ...firstDoc.data() };
+          }
+        }
+
+        if (!matched && routeParam) {
+          const docSnap = await getDoc(doc(db, "blogs", routeParam));
+          if (docSnap.exists()) {
+            matched = { id: docSnap.id, ...docSnap.data() };
+          }
+        }
+
+        const snap = await getDocs(collection(db, "blogs"));
+        const liveList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const allBlogs = liveList.length > 0 ? liveList : defaultBlogs;
+        const { idToSlug, slugToEntity } = buildSlugLookup(allBlogs, 'title');
+
+        if (!matched && routeParam) {
+          const normalized = slugify(routeParam);
+          matched =
+            slugToEntity.get(routeParam) ||
+            slugToEntity.get(normalized) ||
+            allBlogs.find(b => getBaseSlug(b, 'title') === normalized || b.id === routeParam) ||
+            defaultBlogs.find(b => getBaseSlug(b, 'title') === normalized || b.id === routeParam) ||
+            null;
+        }
+
+        if (isCancelled) return;
+        setBlogSlugMap(idToSlug);
+        setBlog(matched);
+
+        if (matched) {
+          const canonicalSlug = idToSlug.get(matched.id) || getBaseSlug(matched, 'title');
+          if (canonicalSlug && routeParam !== canonicalSlug) {
+            navigate(`/blog/${canonicalSlug}`, { replace: true, state: { blogId: matched.id } });
+          }
+          setRelatedBlogs(allBlogs.filter(b => b.id !== matched.id).slice(0, 3));
+        } else {
+          setRelatedBlogs(allBlogs.slice(0, 3));
         }
       } catch (err) {
         console.error("Error fetching blog details:", err);
-        const fallback = defaultBlogs.find(b => b.id === id);
-        setBlog(fallback || null);
+        const { idToSlug, slugToEntity } = buildSlugLookup(defaultBlogs, 'title');
+        const normalized = slugify(routeParam);
+        const fallback =
+          slugToEntity.get(routeParam) ||
+          slugToEntity.get(normalized) ||
+          defaultBlogs.find(b => b.id === routeParam || getBaseSlug(b, 'title') === normalized) ||
+          null;
+        if (!isCancelled) {
+          setBlogSlugMap(idToSlug);
+          setBlog(fallback);
+          setRelatedBlogs(defaultBlogs.filter(b => b.id !== fallback?.id).slice(0, 3));
+        }
       } finally {
-        setLoading(false);
+        if (!isCancelled) setLoading(false);
       }
     };
     fetchBlogDetail();
-  }, [id]);
-
-  useEffect(() => {
-    const fetchRelated = async () => {
-      try {
-        const q = collection(db, "blogs");
-        const snap = await getDocs(q);
-        let list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        if (list.length === 0) {
-          list = defaultBlogs;
-        }
-        setRelatedBlogs(list.filter(b => b.id !== id).slice(0, 3));
-      } catch (err) {
-        setRelatedBlogs(defaultBlogs.filter(b => b.id !== id).slice(0, 3));
-      }
+    return () => {
+      isCancelled = true;
     };
-    fetchRelated();
-  }, [id]);
+  }, [routeParam, location.state?.blogId, navigate]);
 
   const formatDate = (timestamp) => {
     if (!timestamp) return 'July 2026';
     const date = new Date(timestamp.toMillis ? timestamp.toMillis() : timestamp);
     return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   };
+
+  const articleIsoDate = (() => {
+    try {
+      const ts = blog?.createdAt;
+      if (!ts) return undefined;
+      const ms = ts.toMillis ? ts.toMillis() : (typeof ts.seconds === 'number' ? ts.seconds * 1000 : ts);
+      const d = new Date(ms);
+      return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+    } catch {
+      return undefined;
+    }
+  })();
+
+  const canonicalBlogPath = blog
+    ? getBlogPath(blog, blogSlugMap)
+    : (routeParam ? `/blog/${routeParam}` : '/blog');
+
+  useSEO({
+    title: blog ? blog.title : (loading ? 'The Journal' : 'Article Not Found'),
+    description: blog?.excerpt
+      ? blog.excerpt.slice(0, 155)
+      : 'Read artisanal jewellery stories, care guides, and styling articles on The Velouraz Journal.',
+    canonical: blog ? canonicalBlogPath : '/blog',
+    ogType: blog ? 'article' : 'website',
+    ogImage: blog?.image || undefined,
+    noIndex: !loading && !blog,
+    structuredData: blog ? [
+      {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": blog.title,
+        "description": blog.excerpt || (blog.content || '').slice(0, 155),
+        "image": blog.image ? [blog.image] : undefined,
+        "datePublished": articleIsoDate,
+        "dateModified": articleIsoDate,
+        "author": {
+          "@type": "Person",
+          "name": blog.author || "Velouraz Editorial Team"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Velouraz",
+          "logo": { "@type": "ImageObject", "url": "https://www.thevelouraz.com/img/logo.png" }
+        },
+        "mainEntityOfPage": {
+          "@type": "WebPage",
+          "@id": `https://www.thevelouraz.com${canonicalBlogPath}`
+        }
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.thevelouraz.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Journal", "item": "https://www.thevelouraz.com/blog" },
+          { "@type": "ListItem", "position": 3, "name": blog.title, "item": `https://www.thevelouraz.com${canonicalBlogPath}` }
+        ]
+      }
+    ] : null
+  });
 
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -345,10 +448,11 @@ const BlogDetail = () => {
                       className="text-lg font-normal text-[#2A2623] leading-snug line-clamp-2 group-hover:text-[#2e0e43] transition-colors"
                       style={{ fontFamily: SERIF }}
                     >
-                      <Link to={`/blog/${rBlog.id}`}>{rBlog.title}</Link>
+                      <Link to={getBlogPath(rBlog, blogSlugMap)} state={{ blogId: rBlog.id }}>{rBlog.title}</Link>
                     </h4>
                     <Link
-                      to={`/blog/${rBlog.id}`}
+                      to={getBlogPath(rBlog, blogSlugMap)}
+                      state={{ blogId: rBlog.id }}
                       className="inline-flex items-center gap-1.5 text-[14px] font-bold uppercase tracking-[0.18em] text-[#2e0e43] hover:text-[#C8A97A] transition-colors pt-2"
                     >
                       Read Story <ArrowLeft size={12} className="rotate-180" />

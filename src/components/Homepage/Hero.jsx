@@ -1,12 +1,13 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { Globe, Gem, Package, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Globe, Gem, Package, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay } from 'swiper/modules';
 import 'swiper/css';
 import { db } from '../../components/Firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { getOptimizedVideoUrl, getVideoPosterUrl, handleVideoError, getOptimizedImageUrl, handleImageError } from '../../config/cloudinary';
+import { getOptimizedVideoUrl, getVideoPosterUrl, handleVideoError, getOptimizedImageUrl, handleImageError, isDirectVideoUrl } from '../../config/cloudinary';
 
 const GOLD = '#C8A97A';
 const SERIF = "'Cormorant Garamond', Georgia, serif";
@@ -19,10 +20,13 @@ const usps = [
   { icon: <ShieldCheck size={16} strokeWidth={1.2} />, title: 'Secure Payments', desc: 'Shop with confidence' },
 ];
 
+const HERO_FALLBACK_POSTER = "/img/default_hero.png";
+
 const Hero = () => {
   const videoRef = useRef(null);
   const sectionRef = useRef(null);
   const [heroConfig, setHeroConfig] = useState(null);
+  const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "site_settings", "hero"), (snap) => {
@@ -36,15 +40,36 @@ const Hero = () => {
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsVisible(entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end start'] });
   const videoScale = useTransform(scrollYProgress, [0, 1], [1, 1.08]);
 
   useEffect(() => {
-    if (heroConfig?.videoURL) {
-      videoRef.current?.play().catch(() => { });
+    const vid = videoRef.current;
+    if (!vid || !heroConfig?.videoURL) return;
+    if (isVisible) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
     }
-  }, [heroConfig?.videoURL]);
+  }, [heroConfig?.videoURL, isVisible]);
 
+  const playableHeroVideo = heroConfig?.videoURL && isDirectVideoUrl(heroConfig.videoURL) ? heroConfig.videoURL : "";
+  const heroPoster = playableHeroVideo
+    ? getVideoPosterUrl(playableHeroVideo, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280, fallback: heroConfig?.posterURL || HERO_FALLBACK_POSTER })
+    : (heroConfig?.posterURL || HERO_FALLBACK_POSTER);
 
   return (
     <section
@@ -55,12 +80,23 @@ const Hero = () => {
 
       {/* ── VIDEO BG ─────────────────────────── */}
       <motion.div className="absolute inset-0 z-0 origin-center bg-[#080503]" style={{ scale: videoScale }}>
-        {heroConfig?.videoURL ? (
+        <img
+          src={getOptimizedImageUrl(heroPoster, { width: 1440 })}
+          alt="Velouraz Globally Curated Fine Jewellery"
+          width={1440}
+          height={900}
+          fetchPriority="high"
+          loading="eager"
+          decoding="async"
+          onError={(e) => handleImageError(e, HERO_FALLBACK_POSTER)}
+          className="absolute inset-0 w-full h-full object-cover opacity-80"
+        />
+        {playableHeroVideo ? (
           <video
-            key={heroConfig.videoURL}
+            key={playableHeroVideo}
             ref={videoRef}
-            src={getOptimizedVideoUrl(heroConfig.videoURL, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280 })}
-            poster={getVideoPosterUrl(heroConfig.videoURL, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280 })}
+            src={getOptimizedVideoUrl(playableHeroVideo, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280 })}
+            poster={heroPoster}
             autoPlay
             muted
             loop
@@ -68,7 +104,7 @@ const Hero = () => {
             preload="metadata"
             onError={(e) => {
               console.warn("Hero video playback notice:", e);
-              handleVideoError(e, heroConfig.videoURL);
+              handleVideoError(e, playableHeroVideo);
             }}
             className="absolute inset-0 w-full h-full object-cover"
           />
@@ -93,6 +129,30 @@ const Hero = () => {
         className="absolute inset-x-0 top-0 z-10 h-28"
         style={{ background: 'linear-gradient(to bottom, rgba(8,5,3,0.30) 0%, transparent 100%)' }}
       />
+
+      {/* ── PRIMARY HERO EDITORIAL OVERLAY (H1 & LCP) ───── */}
+      {/* <div className="relative z-20 max-w-[1440px] mx-auto h-full px-6 sm:px-10 lg:px-14 flex flex-col justify-end pb-20 sm:pb-24 pointer-events-none">
+        <div className="max-w-2xl space-y-4 pointer-events-auto">
+          <p className="text-[12px] sm:text-xs font-sans font-bold uppercase tracking-[0.32em] text-[#E5C794]">
+            ✦ Trend That Travels The World
+          </p>
+          <h1
+            className="text-3xl sm:text-5xl lg:text-6xl text-white font-normal leading-[1.1] tracking-tight drop-shadow-md"
+            style={{ fontFamily: SERIF }}
+          >
+            Globally Curated <span className="italic text-[#E5C794]">Jewellery</span> for the Modern Woman
+          </h1>
+          <div className="pt-2">
+            <Link
+              to="/shop"
+              className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full bg-white/15 hover:bg-[#C8A97A] text-white hover:text-[#14061F] border border-[#C8A97A]/50 backdrop-blur-md text-xs font-sans font-bold uppercase tracking-[0.24em] transition-all duration-300 shadow-lg"
+            >
+              <span>Explore Collection</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+        </div>
+      </div> */}
 
       {/* ── USP BAR ──────────────────────────────────── */}
       <div className="absolute bottom-0 inset-x-0 z-30">

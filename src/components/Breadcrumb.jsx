@@ -2,8 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { getOptimizedImageUrl, getImageSrcSet, handleImageError } from '../config/cloudinary';
 
-const Breadcrumb = ({ title, subtitle, bgImage, links }) => {
+const Breadcrumb = ({ title, subtitle, bgImage, links, headingAs = "h1" }) => {
+  const HeadingComp = headingAs === "p" ? motion.p : motion.h1;
   return (
     <div className="relative w-full h-[280px] sm:h-[340px] md:h-[380px] overflow-hidden flex items-center justify-center border-b border-[#C8A97A]/25 shadow-sm">
       {/* Background Image with Slow Scale Animation */}
@@ -14,7 +16,15 @@ const Breadcrumb = ({ title, subtitle, bgImage, links }) => {
         className="absolute inset-0"
       >
         <img
-          src={bgImage}
+          src={getOptimizedImageUrl(bgImage, { width: 1600 })}
+          srcSet={getImageSrcSet(bgImage, [640, 1024, 1600])}
+          sizes="100vw"
+          width={1600}
+          height={600}
+          fetchPriority="high"
+          loading="eager"
+          decoding="async"
+          onError={(e) => handleImageError(e, "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&q=80&w=1600")}
           alt={title}
           className="w-full h-full object-cover object-center"
         />
@@ -50,14 +60,14 @@ const Breadcrumb = ({ title, subtitle, bgImage, links }) => {
 
         {/* Title */}
         <div className="overflow-hidden mb-3">
-          <motion.h1
+          <HeadingComp
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             transition={{ delay: 0.3, duration: 0.8, ease: [0.19, 1, 0.22, 1] }}
             className="text-3xl sm:text-5xl md:text-6xl font-serif text-[#F5EFE6] font-normal leading-tight tracking-wide px-2 drop-shadow-md"
           >
             {title}
-          </motion.h1>
+          </HeadingComp>
         </div>
 
         {/* Subtitle */}

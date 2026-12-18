@@ -17,7 +17,8 @@ const useSEO = ({
     structuredData = null,
 }) => {
     useEffect(() => {
-        const siteBase = 'https://thevelouraz.com';
+        const rawBase = (import.meta?.env?.VITE_SITE_URL || 'https://www.thevelouraz.com').replace(/\/+$/, '');
+        const siteBase = rawBase.replace(/^https:\/\/thevelouraz\.com$/i, 'https://www.thevelouraz.com');
         const fullTitle = title
             ? `${title} | Velouraz`
             : 'Velouraz - Globally Curated Jewellery for the Modern Woman';
@@ -50,18 +51,20 @@ const useSEO = ({
         // Core meta
         setMeta('description', description);
         setMeta('keywords', keywords);
-        setMeta('robots', noIndex ? 'noindex, nofollow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1');
+        setMeta('robots', noIndex ? 'noindex, follow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1');
         setMeta('author', 'Velouraz');
 
         // Canonical
-        const canonicalUrl = canonical ? `${siteBase}${canonical}` : siteBase;
-        setLink('canonical', canonicalUrl);
+        const resolvedCanonical = canonical
+            ? (String(canonical).startsWith('http') ? canonical : `${siteBase}${canonical.startsWith('/') ? canonical : `/${canonical}`}`)
+            : siteBase;
+        setLink('canonical', resolvedCanonical);
 
         // Open Graph
         setMeta('og:type', ogType, 'property');
         setMeta('og:title', fullTitle, 'property');
         setMeta('og:description', description, 'property');
-        setMeta('og:url', canonicalUrl, 'property');
+        setMeta('og:url', resolvedCanonical, 'property');
         setMeta('og:site_name', 'Velouraz', 'property');
         setMeta('og:locale', 'en_IN', 'property');
         const ogImg = ogImage || `${siteBase}/img/logo.png`;

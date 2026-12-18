@@ -23,10 +23,18 @@ import { useStore } from "../hooks/useStore";
 import { useAuth } from "../components/useAuth";
 import { motion, AnimatePresence } from "framer-motion";
 import { getOptimizedImageUrl, getThumbnailUrl, handleImageError } from "../config/cloudinary";
+import { getProductPath } from "../utils/slug";
+import useSEO from "../hooks/useSEO";
 
 const GIFT_MSG_STORAGE_KEY = "velouraz_gift_message";
 
 const Cart = () => {
+  useSEO({
+    title: "Shopping Bag",
+    description: "Review your curated jewellery items in your Velouraz shopping bag.",
+    canonical: "/cart",
+    noIndex: true,
+  });
   const navigate = useNavigate();
   const { user } = useAuth();
   const { cartItems, updateCartQuantity, removeFromCart } = useStore();
@@ -158,12 +166,12 @@ const Cart = () => {
         {/* Top Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#E8DFD5]">
           <div>
-            <h1 className="text-xl sm:text-3xl font-serif text-[#2e0e43] font-normal tracking-tight flex items-center gap-2.5">
+            <h2 className="text-xl sm:text-3xl font-serif text-[#2e0e43] font-normal tracking-tight flex items-center gap-2.5">
               Your Selection
               <span className="text-[14px] sm:text-xs font-sans font-normal text-[#C8A46A] bg-[#FAF6F0] border border-[#C8A46A]/30 px-2.5 py-0.5 rounded-full tracking-wider uppercase">
                 {itemCount} {itemCount === 1 ? 'Item' : 'Items'}
               </span>
-            </h1>
+            </h2>
             <p className="text-xs sm:text-sm text-[#7B6D63] mt-0.5 font-serif">
               Handcrafted elegance, curated for your private collection
             </p>
@@ -231,7 +239,8 @@ const Cart = () => {
 
                           {/* Product Image */}
                           <Link
-                            to={`/product/${item.id}`}
+                            to={getProductPath(item)}
+                            state={{ productId: item.id }}
                             className="w-20 h-24 sm:w-28 sm:h-32 rounded-xl overflow-hidden bg-[#FAF6F0] flex-shrink-0 border border-[#E8DFD5] group/img relative"
                           >
                             <img
@@ -252,7 +261,8 @@ const Cart = () => {
                                   VELOURAZ
                                 </span>
                                 <Link
-                                  to={`/product/${item.id}`}
+                                  to={getProductPath(item)}
+                                  state={{ productId: item.id }}
                                   className="text-sm sm:text-base font-serif text-[#2e0e43] hover:text-[#C8A46A] transition-colors leading-tight font-normal truncate block mt-0.5"
                                 >
                                   {item.name}

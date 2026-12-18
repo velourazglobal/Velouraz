@@ -23,11 +23,19 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useStore } from "../hooks/useStore";
+import { getProductPath } from "../utils/slug";
 import Breadcrumb from "./Breadcrumb";
 import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, handleImageError } from "../config/cloudinary";
 import NotifyMeModal from "./NotifyMeModal";
+import useSEO from "../hooks/useSEO";
 
 const Wishlist = () => {
+  useSEO({
+    title: "My Wishlist",
+    description: "Manage your saved luxury jewellery wishlist at Velouraz.",
+    canonical: "/wishlist",
+    noIndex: true,
+  });
   const { user } = useAuth();
   const navigate = useNavigate();
   const { addToCart, cartCount } = useStore();
@@ -180,12 +188,12 @@ const Wishlist = () => {
                 ✦ Velouraz Private Selection ✦
               </span>
             </div>
-            <h1 className="text-xl sm:text-3xl font-serif text-[#2e0e43] font-normal tracking-tight flex items-center gap-2.5">
+            <h2 className="text-xl sm:text-3xl font-serif text-[#2e0e43] font-normal tracking-tight flex items-center gap-2.5">
               My Wishlist Gallery
               <span className="text-xs sm:text-sm text-[#7B6D63] font-sans font-normal bg-[#2e0e43]/5 border border-[#2e0e43]/10 px-2.5 py-0.5 rounded-full">
                 {items.length} {items.length === 1 ? 'Piece' : 'Pieces'}
               </span>
-            </h1>
+            </h2>
             <p className="text-xs sm:text-sm text-[#7B6D63] font-serif leading-relaxed max-w-xl">
               Your personal gallery of handcrafted pieces saved for later.
             </p>
@@ -346,7 +354,8 @@ const Wishlist = () => {
 
                         {/* Product Title */}
                         <Link
-                          to={`/product/${item.id}`}
+                          to={getProductPath(item)}
+                          state={{ productId: item.id }}
                           className="text-xs sm:text-base font-serif text-[#2A2623] hover:text-[#2e0e43] transition-colors leading-snug font-normal line-clamp-1 sm:line-clamp-2 block"
                         >
                           {item.name}

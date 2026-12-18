@@ -1,5 +1,34 @@
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../components/Firebase";
+import { buildSlugLookup, getBaseSlug, slugify } from "../utils/slug";
+
+let cachedActiveProducts = null;
+let cachedCatalogAt = 0;
+let catalogPromise = null;
+const CATALOG_TTL_MS = 5 * 60 * 1000;
+
+export const getActiveProductsCatalog = async (forceRefresh = false) => {
+  const now = Date.now();
+  if (!forceRefresh && cachedActiveProducts && now - cachedCatalogAt < CATALOG_TTL_MS) {
+    return cachedActiveProducts;
+  }
+  if (!forceRefresh && catalogPromise) {
+    return catalogPromise;
+  }
+  catalogPromise = getDocs(collection(db, "products"))
+    .then((snap) => {
+      const items = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((item) => !item.deleted);
+      cachedActiveProducts = items;
+      cachedCatalogAt = Date.now();
+      return items;
+    })
+    .finally(() => {
+      catalogPromise = null;
+    });
+  return catalogPromise;
+};
 
 export const parseSortableDate = (item) => {
   if (!item) return 0;
@@ -27,11 +56,16 @@ export const sortNewestProducts = (products) => [...products].sort((a, b) => par
 
 export const listenToProducts = (onData, onError) => onSnapshot(
   collection(db, "products"),
-  (snapshot) => onData(sortNewestProducts(
-    snapshot.docs
-      .map((item) => ({ id: item.id, ...item.data() }))
-      .filter((item) => !item.deleted)
-  )),
+  (snapshot) => {
+    const sorted = sortNewestProducts(
+      snapshot.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .filter((item) => !item.deleted)
+    );
+    cachedActiveProducts = sorted;
+    cachedCatalogAt = Date.now();
+    onData(sorted);
+  },
   onError,
 );
 
@@ -48,9 +82,11 @@ export const listenToTrashedProducts = (onData, onError) => onSnapshot(
 export const createProduct = async (values, { status, visibility, images = [] } = {}) => {
   const stock = Number(values.stock || 0);
   const productStatus = status === "Draft" ? "Draft" : (values.status === "Out of Stock" || stock <= 0 ? "Out of Stock" : "Published");
+  const cleanName = values.name?.trim() || "";
   const record = {
     ...values,
-    name: values.name?.trim(),
+    name: cleanName,
+    slug: values.slug ? slugify(values.slug) : slugify(cleanName),
     sku: values.sku?.trim(),
     price: Number(values.price || 0),
     original_price: Number(values.original_price || 0),
@@ -65,11 +101,16 @@ export const createProduct = async (values, { status, visibility, images = [] } 
     updatedAt: serverTimestamp(),
   };
   delete record.imagesInput;
+  cachedActiveProducts = null;
   return addDoc(collection(db, "products"), record);
 };
 
 export const updateProduct = (id, values) => {
   const updates = { ...values, updatedAt: serverTimestamp() };
+  if (values.slug !== undefined || values.name !== undefined) {
+    const computedSlug = slugify(values.slug || values.name || "");
+    if (computedSlug) updates.slug = computedSlug;
+  }
   if (values.stock !== undefined) {
     const s = Math.max(0, Number(values.stock) || 0);
     updates.stock = s;
@@ -77,6 +118,7 @@ export const updateProduct = (id, values) => {
       updates.stock_status = s <= 0 ? "Out of Stock" : "In Stock";
     }
   }
+  cachedActiveProducts = null;
   return updateDoc(doc(db, "products", id), updates);
 };
 
@@ -238,5 +280,66 @@ export const toggleProductCollection = async (id, type, product) => {
   }
 
   return updateDoc(doc(db, "products", id), updates);
+};
+
+/**
+ * Resolves a route param (canonical slug or legacy Firestore document ID)
+ * to `{ id, product, canonicalSlug, idToSlug }`.
+ */
+export const resolveProductByParam = async (param, preferredId = null) => {
+  const cleanParam = String(param || "").trim();
+  if (!cleanParam && !preferredId) return null;
+
+  let matched = null;
+
+  if (preferredId) {
+    const snap = await getDoc(doc(db, "products", preferredId));
+    if (snap.exists() && !snap.data()?.deleted) {
+      matched = { id: snap.id, ...snap.data() };
+    }
+  }
+
+  if (!matched && cleanParam) {
+    const slugQuery = await getDocs(
+      query(collection(db, "products"), where("slug", "==", cleanParam), limit(1))
+    );
+    if (!slugQuery.empty) {
+      const firstDoc = slugQuery.docs[0];
+      if (!firstDoc.data()?.deleted) {
+        matched = { id: firstDoc.id, ...firstDoc.data() };
+      }
+    }
+  }
+
+  if (!matched && cleanParam) {
+    const idSnap = await getDoc(doc(db, "products", cleanParam));
+    if (idSnap.exists() && !idSnap.data()?.deleted) {
+      matched = { id: idSnap.id, ...idSnap.data() };
+    }
+  }
+
+  const catalog = await getActiveProductsCatalog();
+  const { idToSlug, slugToEntity } = buildSlugLookup(catalog, "name");
+
+  if (!matched && cleanParam) {
+    const normalizedParam = slugify(cleanParam);
+    matched =
+      slugToEntity.get(cleanParam) ||
+      slugToEntity.get(normalizedParam) ||
+      catalog.find((p) => getBaseSlug(p, "name") === normalizedParam || p.id === cleanParam) ||
+      null;
+  }
+
+  if (!matched) return null;
+
+  const canonicalSlug =
+    idToSlug.get(matched.id) || getBaseSlug(matched, "name") || matched.id;
+
+  return {
+    id: matched.id,
+    product: matched,
+    canonicalSlug,
+    idToSlug,
+  };
 };
 

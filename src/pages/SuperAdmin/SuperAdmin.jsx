@@ -17,6 +17,7 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { useSearchParams } from "react-router-dom";
+import useSEO from "../../hooks/useSEO";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Menu,
@@ -131,6 +132,11 @@ const sortNewest = (rows) => [...rows].sort((a, b) => {
 export const isPaidOrder = isConfirmedPaidOrder;
 
 const SuperAdmin = () => {
+  useSEO({
+    title: "SuperAdmin Portal",
+    canonical: "/superadmin",
+    noIndex: true,
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") || searchParams.get("section");
   const defaultTab = sidebarItems.find((i) => i.name.toLowerCase() === initialTab?.toLowerCase())?.name || "Dashboard";

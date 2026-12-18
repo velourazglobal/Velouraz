@@ -69,7 +69,7 @@ To receive real-time server-to-server notifications and guarantee reliable order
 1. Log in to the [Razorpay Dashboard](https://dashboard.razorpay.com).
 2. Go to **Settings** → **Webhooks** → click **Add New Webhook**.
 3. Set the **Webhook URL**:
-   `https://thevelouraz.com/api/razorpay-webhook`
+   `https://www.thevelouraz.com/api/razorpay-webhook`
 4. Set the **Secret**:
    Enter a secure secret string (or your Key Secret), and add it as `RAZORPAY_WEBHOOK_SECRET` in your Vercel Environment Variables.
 5. Select the following **Active Events**:
@@ -86,7 +86,7 @@ To receive real-time server-to-server notifications and guarantee reliable order
 ### Site
 | Variable | Value |
 |---|---|
-| `VITE_SITE_URL` | `https://thevelouraz.com` |
+| `VITE_SITE_URL` | `https://www.thevelouraz.com` |
 
 ---
 
