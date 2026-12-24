@@ -1,5 +1,5 @@
 import "./App.css";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
@@ -48,6 +48,25 @@ import AbandonedCartReminder from "./components/AbandonedCartReminder";
 
 const AppRoutes = () => {
   const location = useLocation();
+  const isFirstRouteRef = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRouteRef.current) {
+      isFirstRouteRef.current = false;
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      typeof window.gtag === "function" &&
+      !location.pathname.startsWith("/admin") &&
+      !location.pathname.startsWith("/superadmin") &&
+      !location.pathname.startsWith("/super")
+    ) {
+      window.gtag("config", "G-6NH5MQ96B2", {
+        page_path: location.pathname + location.search,
+      });
+    }
+  }, [location.pathname, location.search]);
   const hideChrome =
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/superadmin") ||
