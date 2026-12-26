@@ -10,6 +10,8 @@ import { resolveOrderLifecycle, isConfirmedPaidOrder } from "../../../utils/orde
 import OrderLifecycleDetailModal from "./OrderLifecycleDetailModal";
 import CreditNotesManager from "./CreditNotesManager";
 import ReturnsRefundsAnalytics from "./ReturnsRefundsAnalytics";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 import { motion, AnimatePresence } from "framer-motion";
 import { getThumbnailUrl, handleImageError } from "../../../config/cloudinary";
 import { db } from "../../../components/Firebase";
@@ -631,17 +633,85 @@ const OrdersTable = ({ orders = [], initialView = "confirmed" }) => {
             </p>
           </div>
 
-          {/* Quick Copy Feedback Toast */}
-          {copyFeedback && (
-            <motion.div
-              initial={{ opacity: 0, y: -5 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="px-3.5 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-md"
-            >
-              <Check size={14} className="text-emerald-400" />
-              <span>{copyFeedback}</span>
-            </motion.div>
-          )}
+          <div className="flex items-center gap-3 flex-wrap">
+            <ExportMenu
+              filename={`velouraz-orders-${activeSubView}`}
+              title={`Orders Export (${activeSubView.toUpperCase()})`}
+              subtitle={`Status: ${statusFilter} | Payment: ${paymentFilter}`}
+              sheetName="Orders"
+              getData={() => ({
+                headers: [
+                  "Order Ref",
+                  "Order Date",
+                  "Customer Name",
+                  "Email",
+                  "Phone",
+                  "City",
+                  "State",
+                  "Pincode",
+                  "Items",
+                  "Total Qty",
+                  "Subtotal (₹)",
+                  "Shipping (₹)",
+                  "Discount (₹)",
+                  "Total Amount (₹)",
+                  "Payment Method",
+                  "Payment Status",
+                  "Order Status",
+                  "Shipment Status",
+                  "Return Status",
+                  "Refund Status",
+                  "Refunded (₹)",
+                  "AWB Tracking #",
+                  "Courier",
+                ],
+                rows: filteredOrders.map((o) => {
+                  const lc = resolveOrderLifecycle(o);
+                  const addr = o.shippingAddress || {};
+                  const items = o.items || o.cartItems || [];
+                  const totalQty = items.reduce((s, it) => s + Number(it.quantity || 1), 0);
+                  const itemNames = items.map((it) => `${it.name || "Item"} x${it.quantity || 1}`).join("; ");
+                  return [
+                    o.orderNumber || o.orderId || o.id,
+                    formatExportDate(o.orderDate || o.createdAt),
+                    o.customerName || o.customer || addr.name || "",
+                    o.email || addr.email || "",
+                    o.phone || addr.phone || "",
+                    addr.city || "",
+                    addr.state || "",
+                    addr.pincode || "",
+                    itemNames,
+                    totalQty,
+                    Number(o.subtotal || 0),
+                    Number(o.shippingFee || 0),
+                    Number(o.discountAmount || 0),
+                    Number(o.totalAmount ?? o.total ?? 0),
+                    o.paymentMethod || "Razorpay",
+                    o.paymentStatus || "Pending",
+                    o.orderStatus || o.status || lc.orderStatus || "",
+                    lc.shipmentStatus || "",
+                    lc.returnStatus || "None",
+                    lc.refundStatus || "None",
+                    Number(o.refundedAmountTotal || 0),
+                    o.shipping?.awbCode || o.trackingNumber || "",
+                    o.shipping?.courierName || o.courierPartner || "",
+                  ];
+                }),
+              })}
+            />
+
+            {/* Quick Copy Feedback Toast */}
+            {copyFeedback && (
+              <motion.div
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="px-3.5 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-md"
+              >
+                <Check size={14} className="text-emerald-400" />
+                <span>{copyFeedback}</span>
+              </motion.div>
+            )}
+          </div>
         </div>
 
         {/* Filter and Search Bar */}

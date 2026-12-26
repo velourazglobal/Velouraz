@@ -3,10 +3,11 @@ import { useForm, Controller } from "react-hook-form";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Calendar, Camera, Check, ChevronRight, Cloud,
-  Computer, Crown, Hash, ImagePlus, Loader2, Package,
-  Plus, Save, Tag, Trash2, X, AlertCircle, Sparkles, Star,
+  Computer, Crown, Globe, Hash, ImagePlus, Loader2, Package,
+  Plus, Save, ShieldCheck, Tag, Trash2, X, AlertCircle, Sparkles, Star,
 } from "lucide-react";
 import { createProduct, updateProduct, isProductNewArrival, isProductBestseller } from "../../../services/productService";
+import { slugify } from "../../../utils/slug";
 import { uploadToCloudinary, cloudinaryConfig } from "../../../config/cloudinary";
 import CloudinaryImageLibrary from "./CloudinaryImageLibrary";
 import { db } from "../../../components/Firebase";
@@ -23,7 +24,35 @@ const TAG_SUGGESTIONS = [
   "Lightweight", "Anti Tarnish", "Hypoallergenic", "Handcrafted",
   "Bridal", "Daily Wear", "Wedding", "Festival", "Gift", "India Silver", "India Luxe"
 ];
-const DEFAULTS = { status: "Published", country: "", category: "", stock: 1, visibility: "Public", costPrice: "" };
+const DEFAULTS = {
+  status: "Published",
+  country: "",
+  category: "",
+  stock: 1,
+  visibility: "Public",
+  costPrice: "",
+  material: "",
+  metalFinish: "",
+  stones: "",
+  color: "",
+  size_weight: "",
+  weightGrams: "",
+  adjustable: "",
+  countryOfOrigin: "",
+  care_instructions: "",
+  verifiedAntiTarnish: false,
+  verifiedHypoallergenic: false,
+  verifiedWaterproof: false,
+  allowIndexing: true,
+  metaTitle: "",
+  metaDescription: "",
+  seoKeywords: "",
+  slug: "",
+  imageAlt: "",
+  hsnCode: "",
+  gstRate: "",
+  reorderLevel: "",
+};
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const inp = "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition-all focus:border-[#941232] focus:ring-2 focus:ring-[#941232]/10 placeholder:text-slate-400";
@@ -277,6 +306,11 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
       ...DEFAULTS,
       ...(product || {}),
       costPrice: product?.costPrice ?? product?.cost_price ?? "",
+      allowIndexing: product?.allowIndexing !== false,
+      verifiedAntiTarnish: Boolean(product?.verifiedAntiTarnish),
+      verifiedHypoallergenic: Boolean(product?.verifiedHypoallergenic),
+      verifiedWaterproof: Boolean(product?.verifiedWaterproof),
+      slug: product?.slug || (product?.name ? slugify(product.name) : ""),
     });
     setMedia(
       (product?.images || []).map((url, i) => ({
@@ -406,6 +440,27 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
             ? ""
             : (values.badge || ""),
         sku: values.sku || "",
+        slug: slugify(values.slug || values.name),
+        material: values.material?.trim() || "",
+        metalFinish: values.metalFinish?.trim() || "",
+        stones: values.stones?.trim() || "",
+        color: values.color?.trim() || "",
+        size_weight: values.size_weight?.trim() || "",
+        weightGrams: values.weightGrams !== "" && values.weightGrams !== null && values.weightGrams !== undefined ? String(values.weightGrams).trim() : "",
+        adjustable: values.adjustable || "",
+        countryOfOrigin: values.countryOfOrigin?.trim() || "",
+        care_instructions: values.care_instructions?.trim() || "",
+        verifiedAntiTarnish: Boolean(values.verifiedAntiTarnish),
+        verifiedHypoallergenic: Boolean(values.verifiedHypoallergenic),
+        verifiedWaterproof: Boolean(values.verifiedWaterproof),
+        allowIndexing: values.allowIndexing !== false,
+        metaTitle: values.metaTitle?.trim() || "",
+        metaDescription: values.metaDescription?.trim() || "",
+        seoKeywords: values.seoKeywords?.trim() || "",
+        imageAlt: values.imageAlt?.trim() || "",
+        hsnCode: values.hsnCode?.trim() || "",
+        gstRate: values.gstRate !== "" && values.gstRate !== null && values.gstRate !== undefined ? Number(values.gstRate) : "",
+        reorderLevel: values.reorderLevel !== "" && values.reorderLevel !== null && values.reorderLevel !== undefined ? Number(values.reorderLevel) : "",
         price: Number(values.price),
         original_price: Number(values.original_price || 0),
         costPrice: values.costPrice !== "" && values.costPrice !== null && values.costPrice !== undefined ? Number(values.costPrice) : null,
@@ -448,6 +503,12 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
   const costPriceVal = watch("costPrice");
   const costPriceNum = costPriceVal !== "" && costPriceVal !== null && costPriceVal !== undefined ? Number(costPriceVal) : null;
   const statusWatch = watch("status");
+  const allowIndexingWatch = watch("allowIndexing") !== false;
+  const nameWatch = watch("name") || "";
+  const slugWatch = watch("slug") || "";
+  const metaTitleWatch = watch("metaTitle") || "";
+  const metaDescWatch = watch("metaDescription") || "";
+  const resolvedSlugPreview = slugify(slugWatch || nameWatch) || "product-slug";
   const discountPct = Number(watch("discountPercentage") || 0) || (originalPrice > 0 && sellingPrice > 0
     ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
     : 0);
@@ -605,10 +666,142 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
               </div>
             </div>
 
-            {/* Pricing */}
+            {/* Product Specifications (Structured Sub-Fields) */}
+            <div className={`${card} p-4 sm:p-5`}>
+              <h2 className="text-sm font-bold text-slate-800 mb-1 flex items-center gap-2">
+                <ShieldCheck size={14} className="text-[#941232]" /> Product Specifications
+              </h2>
+              <p className="text-xs text-slate-400 mb-4">Structured details displayed on the product page. Leave blank if not applicable.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className={label}>Material / Base</label>
+                  <input {...register("material")} className={inp} placeholder="e.g. 925 Sterling Silver, Brass, Jade" />
+                </div>
+                <div>
+                  <label className={label}>Metal Finish / Purity</label>
+                  <input {...register("metalFinish")} className={inp} placeholder="e.g. 18K Gold Plated, Rhodium" />
+                </div>
+                <div>
+                  <label className={label}>Stone Type</label>
+                  <input {...register("stones")} className={inp} placeholder="e.g. Natural Jade, Cubic Zirconia" />
+                </div>
+                <div>
+                  <label className={label}>Colour</label>
+                  <input {...register("color")} className={inp} placeholder="e.g. Emerald Green, Champagne Gold" />
+                </div>
+                <div>
+                  <label className={label}>Size / Dimensions</label>
+                  <input {...register("size_weight")} className={inp} placeholder="e.g. Diameter 2.4 in / 18 in" />
+                </div>
+                <div>
+                  <label className={label}>Weight (Grams)</label>
+                  <input {...register("weightGrams")} className={inp} placeholder="e.g. 12" />
+                </div>
+                <div>
+                  <label className={label}>Adjustable</label>
+                  <select {...register("adjustable")} className={inp}>
+                    <option value="">Not specified</option>
+                    <option value="Yes">Yes (Adjustable)</option>
+                    <option value="No">No (Fixed size)</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={label}>Country of Origin (Manufactured in)</label>
+                  <input {...register("countryOfOrigin")} className={inp} placeholder="e.g. India (separate from Inspired Country)" />
+                </div>
+              </div>
+              <div className="mt-4">
+                <label className={label}>Jewellery Care Instructions</label>
+                <textarea
+                  {...register("care_instructions")}
+                  rows={2}
+                  className={`${inp} resize-none`}
+                  placeholder="e.g. Keep away from water & perfume. Wipe gently with soft cloth and store in a dry pouch."
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-slate-100">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Verified Attribute Claims <span className="font-normal normal-case text-slate-400">(Check only if verified for this piece)</span>
+                </p>
+                <div className="flex flex-wrap gap-4">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" {...register("verifiedAntiTarnish")} className="accent-[#941232] h-4 w-4 rounded" />
+                    Anti-Tarnish Verified
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" {...register("verifiedHypoallergenic")} className="accent-[#941232] h-4 w-4 rounded" />
+                    Hypoallergenic Verified
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" {...register("verifiedWaterproof")} className="accent-[#941232] h-4 w-4 rounded" />
+                    Water-Resistant Verified
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* SEO & Google Indexing Control */}
+            <div className={`${card} p-4 sm:p-5`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <Globe size={14} className="text-[#941232]" /> SEO &amp; Search Engine Indexing
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">Optimize search metadata separately from product description and control Google indexing.</p>
+                </div>
+                <label className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                  allowIndexingWatch
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                    : "bg-slate-100 border-slate-300 text-slate-600"
+                }`}>
+                  <input type="checkbox" {...register("allowIndexing")} className="accent-[#941232] h-4 w-4 rounded cursor-pointer" />
+                  <span>{allowIndexingWatch ? "Allow Google Indexing (Index)" : "Hide from Google (Noindex)"}</span>
+                </label>
+              </div>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[16px] font-bold uppercase tracking-widest text-slate-500">Meta Title</label>
+                      <span className="text-[11px] font-semibold text-slate-400">{metaTitleWatch.length}/60</span>
+                    </div>
+                    <input {...register("metaTitle")} className={inp} placeholder="Leave blank to auto-generate from Product Name" />
+                  </div>
+                  <div>
+                    <label className={label}>URL Slug</label>
+                    <input {...register("slug")} className={inp} placeholder="auto-generated-from-name" />
+                    <p className="mt-1 text-[11px] text-slate-400 truncate">URL: /product/{resolvedSlugPreview}</p>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[16px] font-bold uppercase tracking-widest text-slate-500">Meta Description</label>
+                    <span className="text-[11px] font-semibold text-slate-400">{metaDescWatch.length}/160</span>
+                  </div>
+                  <textarea
+                    {...register("metaDescription")}
+                    rows={2}
+                    className={`${inp} resize-none`}
+                    placeholder="Concise search summary (recommended 140–155 chars). Defaults to description if left blank."
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className={label}>Product Keywords (SEO)</label>
+                    <input {...register("seoKeywords")} className={inp} placeholder="e.g. jade bangle, green jade bracelet, gold bangle" />
+                  </div>
+                  <div>
+                    <label className={label}>Primary Image ALT Text</label>
+                    <input {...register("imageAlt")} className={inp} placeholder="e.g. Light green jade bangle by Velouraz" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pricing & Commercial Info */}
             <div className={`${card} p-4 sm:p-5`}>
               <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <span className="text-base">₹</span> Pricing
+                <span className="text-base">₹</span> Pricing &amp; Commercial Info
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
@@ -652,6 +845,20 @@ const ProductEditor = ({ product, onCancel, onSuccess }) => {
                     />
                   </div>
                   <p className="mt-1 text-xs text-slate-400">Admin &amp; Super Admin only</p>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
+                <div>
+                  <label className={label}>HSN Code</label>
+                  <input {...register("hsnCode")} className={inp} placeholder="e.g. 7117" />
+                </div>
+                <div>
+                  <label className={label}>GST Rate (%)</label>
+                  <input type="number" min="0" max="28" step="0.5" {...register("gstRate")} className={inp} placeholder="e.g. 3" />
+                </div>
+                <div>
+                  <label className={label}>Reorder Level (Min Stock)</label>
+                  <input type="number" min="0" {...register("reorderLevel")} className={inp} placeholder="e.g. 3" />
                 </div>
               </div>
               {(discountPct > 0 || (costPriceNum !== null && !isNaN(costPriceNum) && sellingPrice > 0)) && (

@@ -61,20 +61,35 @@ const ProductDetail = () => {
     : (routeParam ? `/product/${routeParam}` : '/shop');
 
   // Dynamic per-product SEO
+  const effectiveMetaTitle = product
+    ? (product.metaTitle?.trim() || `${product.name} - ${product.category || 'Jewellery'} by Velouraz`)
+    : (loading ? 'Jewellery by Velouraz' : 'Product Unavailable');
+  const effectiveMetaDesc = product
+    ? (product.metaDescription?.trim() || (product.description ? product.description.slice(0, 152).replace(/\n/g, ' ') + '...' : `Shop ${product.name} from the Velouraz ${product.collectionName || ''} collection. Handcrafted jewellery delivered across India.`))
+    : 'Shop fine jewellery from Velouraz. Globally curated, handcrafted pieces delivered across India.';
+  const normalizedStatus = String(product?.status ?? '').trim().toLowerCase();
+  const normalizedVisibility = String(product?.visibility ?? '').trim().toLowerCase();
+  const isIndexingDisabled = Boolean(
+    product && (
+      product.allowIndexing === false ||
+      product.deleted === true ||
+      normalizedStatus === 'draft' ||
+      normalizedStatus === 'trash' ||
+      normalizedVisibility === 'private' ||
+      normalizedVisibility === 'hidden'
+    )
+  );
+
   useSEO({
-    title: product
-      ? `${product.name} - ${product.category || 'Jewellery'} by Velouraz`
-      : (loading ? 'Jewellery by Velouraz' : 'Product Unavailable'),
-    description: product
-      ? `${product.description ? product.description.slice(0, 152).replace(/\n/g, ' ') + '...' : `Shop ${product.name} from the Velouraz ${product.collectionName || ''} collection. Handcrafted jewellery delivered across India.`}`
-      : 'Shop fine jewellery from Velouraz. Globally curated, handcrafted pieces delivered across India.',
+    title: effectiveMetaTitle,
+    description: effectiveMetaDesc,
     keywords: product
-      ? `${product.name}, ${product.category || ''} india, ${product.collectionName || ''}, ${(product.tags || []).join(', ')}, velouraz, buy jewellery india`
+      ? (product.seoKeywords?.trim() || `${product.name}, ${product.category || ''} india, ${product.collectionName || ''}, ${(product.tags || []).join(', ')}, velouraz, buy jewellery india`)
       : 'velouraz jewellery',
     canonical: canonicalPath,
     ogType: product ? 'product' : 'website',
     ogImage: product?.primaryImage || product?.image || product?.images?.[0] || undefined,
-    noIndex: !loading && !product,
+    noIndex: (!loading && !product) || isIndexingDisabled,
     structuredData: product ? [
       {
         "@context": "https://schema.org",
@@ -83,6 +98,8 @@ const ProductDetail = () => {
         "description": (product.description || '').replace(/\n/g, ' '),
         "image": product.images && product.images.length > 0 ? product.images : [product.image || product.primaryImage].filter(Boolean),
         "sku": product.sku || product.id,
+        ...(product.material ? { "material": product.material } : {}),
+        ...(product.color ? { "color": product.color } : {}),
         "brand": {
           "@type": "Brand",
           "name": product.brand || "Velouraz"
@@ -477,10 +494,18 @@ const ProductDetail = () => {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(200,169,122,0.14),transparent_75%)] pointer-events-none" />
         <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:3rem_3rem] pointer-events-none opacity-40" />
 
-        <div className="relative z-10 flex items-center justify-center gap-3 text-xs sm:text-sm tracking-[0.25em] font-semibold uppercase text-white/60">
-          <Link to="/" className="hover:text-[#C8A46A] transition-colors duration-300">home</Link>
+        <div className="relative z-10 flex items-center justify-center flex-wrap gap-2.5 sm:gap-3 text-xs sm:text-sm tracking-[0.22em] font-semibold uppercase text-white/60 px-4">
+          <Link to="/" className="hover:text-[#C8A46A] transition-colors duration-300">Home</Link>
           <span className="text-[#C8A46A]/40">/</span>
-          <Link to="/shop" className="hover:text-[#C8A46A] transition-colors duration-300">Shop </Link>
+          <Link to="/shop" className="hover:text-[#C8A46A] transition-colors duration-300">Shop</Link>
+          {product.category && (
+            <>
+              <span className="text-[#C8A46A]/40">/</span>
+              <Link to={`/shop?category=${encodeURIComponent(product.category)}`} className="hover:text-[#C8A46A] transition-colors duration-300">
+                {product.category}
+              </Link>
+            </>
+          )}
           <span className="text-[#C8A46A]/40">/</span>
           <span className="text-[#C8A46A] font-bold truncate max-w-[200px] sm:max-w-none">{product.name}</span>
         </div>
@@ -550,8 +575,10 @@ const ProductDetail = () => {
                   >
                     <OptimizedImage
                       src={activeImage}
-                      alt={product.name}
+                      alt={product.imageAlt?.trim() || product.name}
                       preset="detailMain"
+                      widths={[420, 640, 900]}
+                      sizes="(max-width: 768px) 92vw, (max-width: 1280px) 48vw, 600px"
                       priority={true}
                       style={zoomStyle}
                       className="w-full h-full object-cover transition-transform duration-100 ease-out"
@@ -850,6 +877,18 @@ const ProductDetail = () => {
                           <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">SKU / Code</span>
                           <span className="font-bold text-[#14111E] uppercase text-sm mt-0.5 block">{product.sku || product.id.slice(0, 8)}</span>
                         </div>
+                        {product.material && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Material</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.material}</span>
+                          </div>
+                        )}
+                        {product.metalFinish && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Metal Finish</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.metalFinish}</span>
+                          </div>
+                        )}
                         {product.productType && (
                           <div className="border-b border-[#F3EBE0] pb-3">
                             <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Product Type</span>
@@ -864,24 +903,52 @@ const ProductDetail = () => {
                         )}
                         {(product.size || product.size_weight) && (
                           <div className="border-b border-[#F3EBE0] pb-3">
-                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Sizing / Fit</span>
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Sizing / Dimensions</span>
                             <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.size || product.size_weight}</span>
                           </div>
                         )}
-                        <div className="border-b border-[#F3EBE0] pb-3">
-                          <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Stones / Details</span>
-                          <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.stones || "AAA Cubic Zirconia / Crystals"}</span>
-                        </div>
+                        {product.weightGrams && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Weight</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{String(product.weightGrams).toLowerCase().endsWith('g') ? product.weightGrams : `${product.weightGrams}g`}</span>
+                          </div>
+                        )}
+                        {(product.adjustable === 'Yes' || product.adjustable === 'No') && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Adjustable</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.adjustable}</span>
+                          </div>
+                        )}
+                        {product.stones && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Stone Type</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.stones}</span>
+                          </div>
+                        )}
                         {(product.inspired_country || product.country) && (
                           <div className="border-b border-[#F3EBE0] pb-3">
-                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Country Collection</span>
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Collection Inspiration</span>
                             <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.inspired_country || product.country}</span>
                           </div>
                         )}
-                        <div className="border-b border-[#F3EBE0] pb-3">
-                          <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Finish</span>
-                          <span className="font-bold text-[#14111E] text-sm mt-0.5 block">High-Lustre Anti-Tarnish Finish</span>
-                        </div>
+                        {product.countryOfOrigin && (
+                          <div className="border-b border-[#F3EBE0] pb-3">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Country of Origin</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">{product.countryOfOrigin}</span>
+                          </div>
+                        )}
+                        {(product.verifiedAntiTarnish || product.verifiedHypoallergenic || product.verifiedWaterproof) && (
+                          <div className="border-b border-[#F3EBE0] pb-3 sm:col-span-2">
+                            <span className="text-[#8C7A6B] uppercase tracking-wider text-xs block font-semibold">Verified Attributes</span>
+                            <span className="font-bold text-[#14111E] text-sm mt-0.5 block">
+                              {[
+                                product.verifiedAntiTarnish && 'Anti-Tarnish',
+                                product.verifiedHypoallergenic && 'Hypoallergenic',
+                                product.verifiedWaterproof && 'Water-Resistant',
+                              ].filter(Boolean).join(' • ')}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )
                   },
@@ -890,7 +957,12 @@ const ProductDetail = () => {
                     label: 'Artisanal Craftsmanship & Quality',
                     content: (
                       <p className="text-sm text-[#6B5E52] leading-relaxed font-serif italic py-1">
-                        Handcrafted by master artisans combining lost-wax casting methods with high-precision micro-pavé gemstone setting techniques. Every piece undergoes rigorous quality testing for optical brilliance, anti-tarnish durability, and skin safety.
+                        Every Velouraz creation undergoes multi-stage quality inspection for finish durability and structural integrity before velvet gift packaging.{' '}
+                        {product.category && (
+                          <Link to={`/shop?category=${encodeURIComponent(product.category)}`} className="underline text-[#14111E] hover:text-[#C8A46A] not-italic font-sans text-xs font-semibold">
+                            Explore all {product.category}
+                          </Link>
+                        )}
                       </p>
                     )
                   },
@@ -898,26 +970,36 @@ const ProductDetail = () => {
                     id: 'shipping',
                     label: 'Shipping, Delivery & Packaging',
                     content: (
-                      <p className="text-sm text-[#6B5E52] leading-relaxed font-serif italic py-1">
-                        {product.shipping || "Dispatched within 1–2 business days. Includes insured doorstep shipping across India. Hand-packed in Velouraz luxury box with authenticity certificate."}
-                      </p>
+                      <div className="space-y-2 py-1">
+                        <p className="text-sm text-[#6B5E52] leading-relaxed font-serif italic">
+                          {product.shipping || "Dispatched within 1–2 business days. Includes insured doorstep shipping across India. Hand-packed in Velouraz luxury box with authenticity certificate."}
+                        </p>
+                        <Link to="/return-policy" className="inline-block text-xs font-sans font-semibold text-[#14111E] underline hover:text-[#C8A46A]">
+                          Read Return &amp; Replacement Policy
+                        </Link>
+                      </div>
                     )
                   },
                   {
                     id: 'care',
                     label: 'Jewellery Care & Preservation Guide',
                     content: (
-                      <ul className="space-y-2.5 text-sm text-[#6B5E52] font-serif py-1">
-                        {product.care_instructions ? (
-                          <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>{product.care_instructions}</span></li>
-                        ) : (
-                          <>
-                            <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Store in a dry, velvet-lined Velouraz box or pouch.</span></li>
-                            <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Apply perfumes, lotions and cosmetics prior to wearing jewellery.</span></li>
-                            <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Clean gently with a soft microfiber polishing cloth after use.</span></li>
-                          </>
-                        )}
-                      </ul>
+                      <div className="space-y-3 py-1">
+                        <ul className="space-y-2.5 text-sm text-[#6B5E52] font-serif">
+                          {product.care_instructions ? (
+                            <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>{product.care_instructions}</span></li>
+                          ) : (
+                            <>
+                              <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Store in a dry, velvet-lined Velouraz box or pouch.</span></li>
+                              <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Apply perfumes, lotions and cosmetics prior to wearing jewellery.</span></li>
+                              <li className="flex items-start gap-2.5"><Sparkles size={15} className="text-[#C8A46A] shrink-0 mt-0.5" /> <span>Clean gently with a soft microfiber polishing cloth after use.</span></li>
+                            </>
+                          )}
+                        </ul>
+                        <Link to="/faq" className="inline-block text-xs font-sans font-semibold text-[#14111E] underline hover:text-[#C8A46A]">
+                          View Jewellery Care &amp; Sizing FAQs
+                        </Link>
+                      </div>
                     )
                   }
                 ].map((tab) => (

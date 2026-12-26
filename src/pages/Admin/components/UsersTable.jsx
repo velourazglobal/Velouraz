@@ -1,10 +1,12 @@
 import React from "react";
 import { Users, Mail, Phone, MapPin, Calendar, CheckCircle2 } from "lucide-react";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
-const UsersTable = ({ users }) => (
+const UsersTable = ({ users = [] }) => (
   <section className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
     {/* Header */}
-    <div className="px-6 py-5 sm:px-8 border-b border-slate-100 flex items-center justify-between">
+    <div className="px-6 py-5 sm:px-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 className="text-[16px] font-bold text-slate-900 flex items-center gap-2.5">
           <span className="p-1.5 bg-[#811331]/10 rounded-lg">
@@ -16,9 +18,28 @@ const UsersTable = ({ users }) => (
           {users.length} registered account{users.length !== 1 ? "s" : ""}
         </p>
       </div>
-      <span className="px-3 py-1.5 rounded-full bg-[#811331]/8 border border-[#811331]/15 text-[16px] font-bold text-[#811331] uppercase tracking-wider">
-        {users.length} Total
-      </span>
+      <div className="flex items-center gap-2.5">
+        <ExportMenu
+          filename="velouraz-users"
+          title="Registered Users Directory"
+          sheetName="Users"
+          getData={() => ({
+            headers: ["User ID", "Name", "Email", "Phone", "Address", "Joined Date", "Status"],
+            rows: users.map((u) => [
+              u.id,
+              u.displayName || u.name || "Anonymous User",
+              u.email || "",
+              u.phone || "",
+              u.address || "",
+              formatExportDate(u.createdAt),
+              "Active",
+            ]),
+          })}
+        />
+        <span className="px-3 py-1.5 rounded-full bg-[#811331]/8 border border-[#811331]/15 text-[16px] font-bold text-[#811331] uppercase tracking-wider">
+          {users.length} Total
+        </span>
+      </div>
     </div>
 
     {/* Desktop Table */}

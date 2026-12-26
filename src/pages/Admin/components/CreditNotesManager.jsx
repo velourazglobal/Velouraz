@@ -6,6 +6,8 @@ import { statusBadgeClasses } from "./AdminUtils";
 import { CREDIT_NOTE_REASONS, CREDIT_NOTE_STATUSES } from "../../../utils/orderLifecycle";
 import { generateCreditNotePDF } from "../../../utils/creditNotePdf";
 import { listenToAllCreditNotes, reverseOrAmendCreditNote } from "../../../services/lifecycleService";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
 const CreditNotesManager = ({ orders = [], onSelectOrder }) => {
   const [creditNotes, setCreditNotes] = useState([]);
@@ -75,9 +77,47 @@ const CreditNotesManager = ({ orders = [], onSelectOrder }) => {
           </h2>
           <p className="text-xs text-slate-500">Immutable GST & commercial credit notes linked to orders and invoices</p>
         </div>
-        <span className="px-3 py-1 bg-[#811331] text-white text-xs font-bold rounded-full">
-          {filtered.length} Credit Notes
-        </span>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <ExportMenu
+            filename="velouraz-credit-notes"
+            title="GST & Commercial Credit Notes Ledger"
+            subtitle={`Status: ${statusFilter} | Reason: ${reasonFilter}`}
+            sheetName="Credit Notes"
+            getData={() => ({
+              headers: [
+                "Credit Note #",
+                "Date",
+                "Order #",
+                "Original Invoice #",
+                "Customer Name",
+                "Email",
+                "Reason",
+                "Taxable Value (₹)",
+                "Tax Amount (₹)",
+                "Total Amount (₹)",
+                "Status",
+                "Refund Status",
+              ],
+              rows: filtered.map((cn) => [
+                cn.creditNoteNumber || cn.id,
+                formatExportDate(cn.creditNoteDate || cn.createdAt),
+                cn.orderNumber || cn.orderId || "",
+                cn.originalInvoiceNumber || "",
+                cn.customerName || "",
+                cn.customerEmail || "",
+                cn.reason || "",
+                Number(cn.taxableAmount ?? cn.subtotal ?? 0),
+                Number(cn.taxAmount ?? cn.totalTax ?? 0),
+                Number(cn.totalAmount || 0),
+                cn.status || "",
+                cn.refundStatus || "",
+              ]),
+            })}
+          />
+          <span className="px-3 py-1 bg-[#811331] text-white text-xs font-bold rounded-full">
+            {filtered.length} Credit Notes
+          </span>
+        </div>
       </div>
 
       {/* Filters */}

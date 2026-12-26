@@ -453,8 +453,10 @@ const ReplacementRequestModal = ({
                         className="relative rounded-xl overflow-hidden border border-[#E5D7C5] bg-white group aspect-square shadow-xs"
                       >
                         <img
-                          src={img.uploadedUrl || img.url}
+                          src={img.uploadedUrl ? getThumbnailUrl(img.uploadedUrl, 320) : img.url}
                           alt="Evidence"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
 

@@ -105,15 +105,22 @@ const Footer = () => {
             {/* Brand Column */}
             <div className="lg:col-span-4 space-y-6">
               <Link to="/" className="inline-block group">
-                <img
-                  src="/img/logo.png"
-                  alt="VELOURAZ"
-                  width={180}
-                  height={64}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-14 lg:h-16 w-auto object-contain group-hover:opacity-85 transition-opacity"
-                />
+                <picture>
+                  <source
+                    srcSet="/img/logo_mobile.webp 240w, /img/logo.webp 360w"
+                    sizes="(max-width: 640px) 188px, 214px"
+                    type="image/webp"
+                  />
+                  <img
+                    src="/img/logo.png"
+                    alt="VELOURAZ"
+                    width={180}
+                    height={64}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-14 lg:h-16 w-auto object-contain group-hover:opacity-85 transition-opacity"
+                  />
+                </picture>
               </Link>
 
               <p className="text-[#6B5E52] font-serif text-base sm:text-lg leading-relaxed max-w-sm font-light">

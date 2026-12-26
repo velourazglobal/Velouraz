@@ -6,6 +6,8 @@ import { deleteDoc, doc, addDoc, setDoc, collection } from "firebase/firestore";
 import { ShieldCheck, UserPlus, Trash2, Crown, Camera } from "lucide-react";
 import { uploadToCloudinary } from "../../../config/cloudinary";
 import { sendAdminCredentialsEmail } from "../../../services/emailService";
+import ExportMenu from "../../Admin/components/ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
 const AdminsTable = ({ adminsList = [], superAdminsList = [], onRefresh, isDarkMode = false }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -152,7 +154,24 @@ const AdminsTable = ({ adminsList = [], superAdminsList = [], onRefresh, isDarkM
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <ExportMenu
+              filename="velouraz-admins"
+              title="Store Administrators & Super Admins"
+              sheetName="Admins"
+              isDarkMode={isDarkMode}
+              getData={() => ({
+                headers: ["Admin ID", "Display Name", "Email", "Role", "Account Type", "Created Date"],
+                rows: allAccounts.map((acc) => [
+                  acc.adminId || acc.id || "",
+                  acc.displayName || "",
+                  acc.email || "",
+                  acc.role || acc.accountType || "",
+                  acc.accountType || "",
+                  formatExportDate(acc.createdAt),
+                ]),
+              })}
+            />
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { listenToCoupons, addCoupon, deleteCoupon, toggleCouponStatus } from "../../../services/couponService";
 import { TicketPercent, Plus, Trash2, CheckCircle2, XCircle, Sparkles, Percent, DollarSign, Calendar, Lock } from "lucide-react";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
 const CouponManager = () => {
   const [coupons, setCoupons] = useState([]);
@@ -265,8 +267,26 @@ const CouponManager = () => {
 
       {/* Coupons List Table */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden space-y-4 p-6 sm:p-8">
-        <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+        <div className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-4">
           <h3 className="text-lg font-serif font-bold text-slate-900">Active & Published Coupons ({coupons.length})</h3>
+          <ExportMenu
+            filename="velouraz-coupons"
+            title="Promotional Coupons Report"
+            sheetName="Coupons"
+            getData={() => ({
+              headers: ["Code", "Discount Type", "Discount Value", "Min Order (₹)", "Max Discount (₹)", "Expiry Date", "Active", "Description"],
+              rows: coupons.map((c) => [
+                c.code || "",
+                c.discountType || "percentage",
+                Number(c.discountValue || 0),
+                Number(c.minOrderAmount || 0),
+                Number(c.maxDiscount || 0),
+                c.expiryDate || formatExportDate(c.createdAt) || "No Expiry",
+                c.isActive !== false ? "Active" : "Inactive",
+                c.description || "",
+              ]),
+            })}
+          />
         </div>
 
         <div className="overflow-x-auto">

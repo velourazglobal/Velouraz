@@ -342,17 +342,24 @@ const LuxuryHeader = () => {
           {/* Center: Larger Prominent Luxury Logo */}
           <div className="flex-1 flex justify-center items-center py-1">
             <Link to="/" className="relative group inline-flex items-center justify-center transition-all duration-300 hover:scale-[1.03] active:scale-[0.98]">
-              <img
-                src="/img/logo.png"
-                alt="Velouraz"
-                width={180}
-                height={58}
-                className="transition-all duration-300 object-contain drop-shadow-[0_2px_14px_rgba(0,0,0,0.08)]"
-                style={{
-                  height: scrolled ? '46px' : '58px',
-                  maxHeight: '68px'
-                }}
-              />
+              <picture>
+                <source
+                  srcSet="/img/logo_mobile.webp 240w, /img/logo.webp 360w"
+                  sizes="(max-width: 640px) 120px, 180px"
+                  type="image/webp"
+                />
+                <img
+                  src="/img/logo.png"
+                  alt="Velouraz"
+                  width={180}
+                  height={58}
+                  className="transition-all duration-300 object-contain drop-shadow-[0_2px_14px_rgba(0,0,0,0.08)]"
+                  style={{
+                    height: scrolled ? '46px' : '58px',
+                    maxHeight: '68px'
+                  }}
+                />
+              </picture>
             </Link>
           </div>
 

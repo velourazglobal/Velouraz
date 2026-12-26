@@ -5,6 +5,8 @@ import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, serverT
 import { Edit3, Filter, FolderPlus, Plus, RefreshCw, Search, Trash2, Upload, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { db } from "../../../components/Firebase";
 import { uploadToCloudinary } from "../../../config/cloudinary";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
 const config = { Categories: ["categories", "Category"], SubCategories: ["subcategories", "Sub Category"], Collections: ["collections", "Collection"], Countries: ["countries", "Country"], Brands: ["brands", "Brand"], Attributes: ["attributes", "Attribute"] };
 const tone = (status) => status === "Draft" ? "bg-amber-50 text-amber-700" : status === "Trash" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
@@ -350,6 +352,23 @@ const CatalogManager = ({ type }) => {
                 Delete All
               </button>
             )}
+            <ExportMenu
+              filename={`velouraz-${collectionName}`}
+              title={`${type.replace(/([A-Z])/g, " $1").trim()} Directory`}
+              subtitle={`Filter: ${filter}`}
+              sheetName={type}
+              getData={() => ({
+                headers: ["ID", "Name", "Description", "Status", "Link", "Created Date"],
+                rows: filtered.map((item) => [
+                  item.id || item.trashId || "",
+                  item.name || "",
+                  item.description || "",
+                  item.status || "Active",
+                  item.link || "",
+                  formatExportDate(item.createdAt || item.deletedAt),
+                ]),
+              })}
+            />
             <input ref={csvInput} type="file" accept=".csv" className="hidden" onChange={(event) => importCsv(event.target.files?.[0])} />
             <button onClick={() => csvInput.current?.click()} className="flex items-center gap-2 rounded-lg border border-[#941232] px-3 py-2 text-base font-semibold text-[#941232]"><Upload size={14} />Upload CSV</button>
             <button onClick={refresh} className="rounded-lg border border-slate-200 p-2 text-slate-500" title="Refresh"><RefreshCw size={15} /></button>

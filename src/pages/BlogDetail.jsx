@@ -396,6 +396,22 @@ const BlogDetail = () => {
               {blog.content}
             </div>
 
+            {/* Contextual Collection Link (Internal Linking) */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#E7DEC8] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#B58E58]">Explore the Craft</p>
+                <p className="text-sm text-[#4E443B] mt-0.5 font-serif italic">Discover pieces featured across our curated global collections and care guides.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <Link to="/shop" className="px-5 py-2.5 bg-[#2e0e43] text-white text-xs font-bold uppercase tracking-[0.18em] rounded-full hover:bg-[#C8A97A] hover:text-[#2e0e43] transition-all">
+                  Shop Collections
+                </Link>
+                <Link to="/faq" className="px-4 py-2.5 border border-[#E7DEC8] text-[#2e0e43] text-xs font-bold uppercase tracking-[0.18em] rounded-full hover:border-[#2e0e43] transition-all">
+                  Care &amp; Sizing FAQs
+                </Link>
+              </div>
+            </div>
+
             {/* Author & Share Footer Box */}
             <div className="pt-8 border-t border-[#E7DEC8] flex items-center justify-between">
               <div>

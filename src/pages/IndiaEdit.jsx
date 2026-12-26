@@ -74,8 +74,8 @@ const IndiaEdit = () => {
             {/* Background Media: Poster by default, Video on hover */}
             {hoveredCard === 'silver' ? (
               <video
-                src={getOptimizedVideoUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4")}
-                poster={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4")}
+                src={getOptimizedVideoUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4", { width: 720, quality: 'auto:good' })}
+                poster={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4", { width: 720 })}
                 preload="metadata"
                 onError={(e) => handleVideoError(e, "https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4")}
                 autoPlay
@@ -86,7 +86,7 @@ const IndiaEdit = () => {
               />
             ) : (
               <img
-                src={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4")}
+                src={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968773/1008051119_1788964981716435_f8jyrw.mp4", { width: 720 })}
                 alt="The Silver Edit"
                 loading="lazy"
                 decoding="async"
@@ -140,8 +140,8 @@ const IndiaEdit = () => {
             {/* Background Media: Poster by default, Video on hover */}
             {hoveredCard === 'luxe' ? (
               <video
-                src={getOptimizedVideoUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4")}
-                poster={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4")}
+                src={getOptimizedVideoUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4", { width: 720, quality: 'auto:good' })}
+                poster={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4", { width: 720 })}
                 preload="metadata"
                 onError={(e) => handleVideoError(e, "https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4")}
                 autoPlay
@@ -152,7 +152,7 @@ const IndiaEdit = () => {
               />
             ) : (
               <img
-                src={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4")}
+                src={getVideoPosterUrl("https://res.cloudinary.com/dcjn4y284/video/upload/v1788968870/387140918_1788965268020976_lfcapn.mp4", { width: 720 })}
                 alt="The Luxe Edit"
                 loading="lazy"
                 decoding="async"

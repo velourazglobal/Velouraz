@@ -11,6 +11,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { uploadToCloudinary } from '../../../config/cloudinary';
 import CloudinaryImageLibrary from './CloudinaryImageLibrary';
 import { getBlogPath, slugify } from '../../../utils/slug';
+import ExportMenu from './ExportMenu';
+import { formatExportDate } from '../../../utils/exportData';
 
 const defaultCategories = ['Jewellery Care', 'Trends', 'Craftsmanship', 'Style Guide', 'Behind The Scenes'];
 
@@ -238,6 +240,24 @@ const BlogManager = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <ExportMenu
+            filename="velouraz-blogs"
+            title="Journal & Blog Articles"
+            sheetName="Blogs"
+            getData={() => ({
+              headers: ["ID", "Title", "Category", "Author", "Read Time", "Slug", "Status", "Created Date"],
+              rows: filteredBlogs.map((b) => [
+                b.id,
+                b.title || "",
+                b.category || "",
+                b.author || "",
+                b.readTime || "",
+                b.slug || slugify(b.title || ""),
+                b.status || "Published",
+                formatExportDate(b.createdAt),
+              ]),
+            })}
+          />
           <button
             onClick={handleBulkUploadLocalImages}
             disabled={bulkUploading}

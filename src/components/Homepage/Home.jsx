@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import useSEO from '../../hooks/useSEO';
 import Hero from './Hero'
 import PromoSlider from './PromoSlider'
@@ -60,6 +61,31 @@ function Home() {
     <>
       <Hero />
       <Marquee />
+      <section className="w-full bg-white pt-10 pb-4 md:pt-12 md:pb-6 px-4 sm:px-6 lg:px-10 border-b border-[#EFE8DC]/70">
+        <div className="max-w-4xl mx-auto text-center space-y-3">
+          <p className="text-[11px] sm:text-xs font-sans font-bold uppercase tracking-[0.28em] text-[#B58E58]">
+            ✦ The House of Velouraz
+          </p>
+          <h1 className="font-serif font-light leading-tight tracking-tight text-3xl sm:text-4xl md:text-5xl text-[#222222]">
+            Discover <span className="italic font-normal text-[#2e0e43]">Curated Jewellery</span> for the Modern Woman
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6C6055] max-w-2xl mx-auto leading-relaxed font-sans font-light">
+            Explore handcrafted{' '}
+            <Link to="/shop" className="text-[#2e0e43] font-medium underline underline-offset-4 decoration-[#C8A97A]/70 hover:text-[#B58E58] transition-colors">
+              fine jewellery collections
+            </Link>
+            , signature{' '}
+            <Link to="/shop?filter=bestsellers" className="text-[#2e0e43] font-medium underline underline-offset-4 decoration-[#C8A97A]/70 hover:text-[#B58E58] transition-colors">
+              best sellers
+            </Link>
+            , and{' '}
+            <Link to="/shop?filter=new" className="text-[#2e0e43] font-medium underline underline-offset-4 decoration-[#C8A97A]/70 hover:text-[#B58E58] transition-colors">
+              new arrivals
+            </Link>{' '}
+            inspired by global heritage.
+          </p>
+        </div>
+      </section>
       <PromoSlider />
       <BestSellers />
       <QualitySection />

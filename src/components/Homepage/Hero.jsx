@@ -20,19 +20,43 @@ const usps = [
   { icon: <ShieldCheck size={16} strokeWidth={1.2} />, title: 'Secure Payments', desc: 'Shop with confidence' },
 ];
 
+const HERO_FALLBACK_DESKTOP_WEBP = "/img/default_hero.webp";
+const HERO_FALLBACK_MOBILE_WEBP = "/img/default_hero_mobile.webp";
 const HERO_FALLBACK_POSTER = "/img/default_hero.png";
+const HERO_CFG_CACHE_KEY = "vlz_hero_cfg_v1";
+
+const getInitialHeroConfig = () => {
+  try {
+    const raw = sessionStorage.getItem(HERO_CFG_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 const Hero = () => {
   const videoRef = useRef(null);
   const sectionRef = useRef(null);
-  const [heroConfig, setHeroConfig] = useState(null);
+  const [heroConfig, setHeroConfig] = useState(getInitialHeroConfig);
   const [isVisible, setIsVisible] = useState(true);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  const isSaveData =
+    typeof navigator !== "undefined" && navigator.connection?.saveData === true;
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "site_settings", "hero"), (snap) => {
       if (snap.exists()) {
         const data = snap.data();
         setHeroConfig(data);
+        setVideoFailed(false);
+        try {
+          sessionStorage.setItem(
+            HERO_CFG_CACHE_KEY,
+            JSON.stringify({ videoURL: data.videoURL || "", posterURL: data.posterURL || "" })
+          );
+        } catch {}
       } else {
         setHeroConfig({ videoURL: "" });
       }
@@ -47,7 +71,7 @@ const Hero = () => {
       ([entry]) => {
         setIsVisible(entry.isIntersecting);
       },
-      { threshold: 0.05 }
+      { threshold: 0.25 }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -66,10 +90,21 @@ const Hero = () => {
     }
   }, [heroConfig?.videoURL, isVisible]);
 
-  const playableHeroVideo = heroConfig?.videoURL && isDirectVideoUrl(heroConfig.videoURL) ? heroConfig.videoURL : "";
+  const playableHeroVideo =
+    heroConfig?.videoURL && isDirectVideoUrl(heroConfig.videoURL) ? heroConfig.videoURL : "";
+  const localWebpPoster = isMobile ? HERO_FALLBACK_MOBILE_WEBP : HERO_FALLBACK_DESKTOP_WEBP;
+  const configuredPoster = heroConfig?.posterURL
+    ? getOptimizedImageUrl(heroConfig.posterURL, { width: isMobile ? 640 : 1280 })
+    : localWebpPoster;
   const heroPoster = playableHeroVideo
-    ? getVideoPosterUrl(playableHeroVideo, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280, fallback: heroConfig?.posterURL || HERO_FALLBACK_POSTER })
-    : (heroConfig?.posterURL || HERO_FALLBACK_POSTER);
+    ? getVideoPosterUrl(playableHeroVideo, {
+        width: isMobile ? 640 : 1280,
+        fallback: configuredPoster,
+      })
+    : configuredPoster;
+  const shouldStreamVideo = Boolean(playableHeroVideo && !videoFailed && !isSaveData);
+  const shouldShowFallbackImage =
+    heroConfig !== null && (!shouldStreamVideo);
 
   return (
     <section
@@ -80,22 +115,32 @@ const Hero = () => {
 
       {/* ── VIDEO BG ─────────────────────────── */}
       <motion.div className="absolute inset-0 z-0 origin-center bg-[#080503]" style={{ scale: videoScale }}>
-        <img
-          src={getOptimizedImageUrl(heroPoster, { width: 1440 })}
-          alt="Velouraz Globally Curated Fine Jewellery"
-          width={1440}
-          height={900}
-          fetchPriority="high"
-          loading="eager"
-          decoding="async"
-          onError={(e) => handleImageError(e, HERO_FALLBACK_POSTER)}
-          className="absolute inset-0 w-full h-full object-cover opacity-80"
-        />
-        {playableHeroVideo ? (
+        {shouldShowFallbackImage && (
+          <picture className="absolute inset-0 w-full h-full block">
+            {!heroConfig?.posterURL && (
+              <>
+                <source media="(max-width: 767px)" srcSet={HERO_FALLBACK_MOBILE_WEBP} type="image/webp" />
+                <source srcSet={HERO_FALLBACK_DESKTOP_WEBP} type="image/webp" />
+              </>
+            )}
+            <img
+              src={heroPoster || HERO_FALLBACK_POSTER}
+              alt="Velouraz Globally Curated Fine Jewellery"
+              width={isMobile ? 768 : 1440}
+              height={isMobile ? 420 : 900}
+              fetchPriority="high"
+              loading="eager"
+              decoding="async"
+              onError={(e) => handleImageError(e, HERO_FALLBACK_POSTER)}
+              className="w-full h-full object-cover opacity-80"
+            />
+          </picture>
+        )}
+        {shouldStreamVideo ? (
           <video
             key={playableHeroVideo}
             ref={videoRef}
-            src={getOptimizedVideoUrl(playableHeroVideo, { width: typeof window !== "undefined" && window.innerWidth < 768 ? 540 : 1280 })}
+            src={getOptimizedVideoUrl(playableHeroVideo, { width: isMobile ? 640 : 1280 })}
             poster={heroPoster}
             autoPlay
             muted
@@ -104,7 +149,12 @@ const Hero = () => {
             preload="metadata"
             onError={(e) => {
               console.warn("Hero video playback notice:", e);
-              handleVideoError(e, playableHeroVideo);
+              const original = playableHeroVideo;
+              if (e?.currentTarget && original && e.currentTarget.src !== original) {
+                handleVideoError(e, original);
+              } else {
+                setVideoFailed(true);
+              }
             }}
             className="absolute inset-0 w-full h-full object-cover"
           />

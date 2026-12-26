@@ -6,7 +6,8 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
 import { db } from '../../components/Firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { getOptimizedImageUrl, getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError, handleVideoError, isDirectVideoUrl } from '../../config/cloudinary';
+import { getThumbnailUrl, getImageSrcSet, getOptimizedVideoUrl, getVideoPosterUrl, handleImageError, handleVideoError, isDirectVideoUrl } from '../../config/cloudinary';
+import { useViewportVideo } from '../../hooks/useViewportVideoController';
 
 import 'swiper/css';
 import 'swiper/css/navigation';
@@ -78,42 +79,26 @@ const SERIF = "'Cormorant Garamond', Georgia, serif";
 
 const CardItem = ({ item }) => {
   const [isHovered, setIsHovered] = useState(false);
-  const [isInView, setIsInView] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const cardRef = useRef(null);
   const videoRef = useRef(null);
 
   const rawVideo = item.video || item.videoUrl;
   const videoSrc = isDirectVideoUrl(rawVideo) ? rawVideo : "";
-  const shouldPlayVideo = Boolean(videoSrc && (isInView || isHovered));
-
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setIsInView(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => setIsInView(entry.isIntersecting),
-      { rootMargin: '120px', threshold: 0.1 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const optimizedVideoUrl = videoSrc
+    ? getOptimizedVideoUrl(videoSrc, { width: 480, quality: 'auto:good' })
+    : "";
+  const { isInView, isActive } = useViewportVideo({
+    containerRef: cardRef,
+    videoRef,
+    enabled: Boolean(videoSrc),
+    src: optimizedVideoUrl,
+  });
 
   useEffect(() => {
     let interval;
-    if (shouldPlayVideo && videoRef.current) {
-      videoRef.current.defaultMuted = true;
-      videoRef.current.muted = true;
-      videoRef.current.play().catch(() => {});
-    } else if (videoSrc && videoRef.current) {
-      videoRef.current.pause();
-    } else if (!videoSrc && isHovered) {
-      // Switch immediately to 2nd image on hover when video is absent
+    if (!videoSrc && isHovered && item.hoverImage && item.hoverImage !== item.defaultImage) {
       setCurrentImageIndex(1);
-
-      // Cycle every 2 seconds between 1st (0) and 2nd (1) image continuously
       interval = setInterval(() => {
         setCurrentImageIndex((prev) => (prev === 0 ? 1 : 0));
       }, 2000);
@@ -124,10 +109,12 @@ const CardItem = ({ item }) => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [shouldPlayVideo, isHovered, videoSrc]);
+  }, [isHovered, videoSrc, item.hoverImage, item.defaultImage]);
 
   const defaultImg = item.defaultImage || item.image;
   const hoverImg = item.hoverImage || item.defaultImage || item.image;
+  const hasDistinctHoverImg = Boolean(hoverImg && defaultImg && hoverImg !== defaultImg);
+  const posterUrl = getVideoPosterUrl(videoSrc, { width: 480, fallback: defaultImg });
 
   return (
     <Link
@@ -137,65 +124,53 @@ const CardItem = ({ item }) => {
       onMouseLeave={() => setIsHovered(false)}
       className="group relative block aspect-[3/4] w-full overflow-hidden bg-gray-900 rounded-none shadow-md"
     >
-      {/* Organic Ribbon Badge */}
-
-      {/* Container for Video or Images */}
+      {/* Container for Poster & Viewport Video */}
       <div className="relative w-full h-full overflow-hidden">
         {defaultImg && (
           <img
-            src={getThumbnailUrl(defaultImg, 600)}
-            srcSet={getImageSrcSet(defaultImg, [360, 600, 800])}
-            sizes="(max-width: 768px) 100vw, 33vw"
-            width={600}
-            height={800}
+            src={getThumbnailUrl(defaultImg, 480)}
+            srcSet={getImageSrcSet(defaultImg, [360, 480, 640])}
+            sizes="(max-width: 768px) 80vw, 22vw"
+            width={480}
+            height={640}
             alt={item.country || 'World Edit Collection'}
             loading="lazy"
             decoding="async"
             onError={(e) => handleImageError(e, defaultImg)}
-            className="absolute inset-0 w-full h-full object-cover"
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         )}
-        {shouldPlayVideo ? (
+        {!isActive && hasDistinctHoverImg && (
+          <img
+            src={getThumbnailUrl(hoverImg, 480)}
+            srcSet={getImageSrcSet(hoverImg, [360, 480, 640])}
+            sizes="(max-width: 768px) 80vw, 22vw"
+            width={480}
+            height={640}
+            alt={`${item.country} alternative`}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => handleImageError(e, hoverImg)}
+            className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out group-hover:scale-105 ${
+              currentImageIndex === 1 ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        )}
+        {videoSrc && isInView && (
           <video
             ref={videoRef}
-            src={getOptimizedVideoUrl(videoSrc, { width: 360, quality: 'auto:low' })}
-            poster={getVideoPosterUrl(videoSrc, { width: 360, fallback: defaultImg })}
-            preload="none"
+            src={isActive ? optimizedVideoUrl : undefined}
+            poster={posterUrl}
+            preload={isActive ? "auto" : "none"}
             autoPlay
             loop
             muted
             playsInline
             onError={(e) => handleVideoError(e, videoSrc)}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+            className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-out group-hover:scale-105 ${
+              isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
           />
-        ) : (
-          <>
-            {/* 1st Image */}
-            <img
-              src={getThumbnailUrl(defaultImg, 600)} srcSet={getImageSrcSet(defaultImg, [360, 600, 800])} sizes="(max-width: 768px) 100vw, 33vw"
-              width={600}
-              height={800}
-              alt={item.country}
-              loading="lazy"
-              decoding="async"
-              onError={(e) => handleImageError(e, defaultImg)}
-              className={`absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 ${currentImageIndex === 0 ? 'opacity-100' : 'opacity-0'
-                }`}
-            />
-
-            {/* 2nd Image */}
-            <img
-              src={getThumbnailUrl(hoverImg, 600)} srcSet={getImageSrcSet(hoverImg, [360, 600, 800])} sizes="(max-width: 768px) 100vw, 33vw"
-              width={600}
-              height={800}
-              alt={`${item.country} alternative`}
-              loading="lazy"
-              decoding="async"
-              onError={(e) => handleImageError(e, hoverImg)}
-              className={`absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 ${currentImageIndex === 1 ? 'opacity-100' : 'opacity-0'
-                }`}
-            />
-          </>
         )}
       </div>
 
@@ -224,7 +199,9 @@ const PromoSlider = () => {
   const [prevEl, setPrevEl] = useState(null);
   const [nextEl, setNextEl] = useState(null);
   const [collections, setCollections] = useState(staticCollections);
-  const [isDesktop, setIsDesktop] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+  );
 
   useEffect(() => {
     const check = () => setIsDesktop(window.innerWidth >= 1024);

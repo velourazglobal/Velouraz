@@ -138,7 +138,7 @@ const CategorySection = () => {
     <section
       className="py-6 md:py-8 overflow-hidden relative bg-cover bg-center bg-no-repeat bg-[#FAF7F2]"
       style={{
-        backgroundImage: `url('https://res.cloudinary.com/duzwys877/image/upload/v1785055538/ChatGPT_Image_Jul_26_2026_02_14_54_PM_ynzwqp.png')`
+        backgroundImage: `url('${getOptimizedImageUrl('https://res.cloudinary.com/duzwys877/image/upload/v1785055538/ChatGPT_Image_Jul_26_2026_02_14_54_PM_ynzwqp.png', { width: typeof window !== 'undefined' && window.innerWidth < 768 ? 640 : 1200, quality: 'auto' })}')`
       }}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12">

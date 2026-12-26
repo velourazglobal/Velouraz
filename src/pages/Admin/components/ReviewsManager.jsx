@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 import { db } from "../../../components/Firebase";
 import {
   collection,
@@ -203,13 +205,35 @@ const ReviewsManager = ({ isDarkMode }) => {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#811331] text-white rounded-xl text-sm font-bold shadow-lg shadow-[#811331]/20 hover:bg-[#9d1a3d] transition-all active:scale-95 cursor-pointer shrink-0"
-        >
-          <Plus size={16} />
-          <span>Add New Review</span>
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          <ExportMenu
+            filename="velouraz-reviews"
+            title="Customer Reviews & Testimonials"
+            subtitle={`Rating Filter: ${filterRating}`}
+            sheetName="Reviews"
+            isDarkMode={isDarkMode}
+            getData={() => ({
+              headers: ["ID", "Customer Name", "Place", "Rating", "Review Quote", "Product", "Visible", "Date"],
+              rows: filteredReviews.map((r) => [
+                r.id,
+                r.customerName || r.name || "",
+                r.place || r.location || "",
+                Number(r.rating || 5),
+                r.review || r.quote || "",
+                r.productName || "",
+                r.visible !== false ? "Yes" : "No",
+                r.date || formatExportDate(r.createdAt),
+              ]),
+            })}
+          />
+          <button
+            onClick={handleOpenAdd}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#811331] text-white rounded-xl text-sm font-bold shadow-lg shadow-[#811331]/20 hover:bg-[#9d1a3d] transition-all active:scale-95 cursor-pointer shrink-0"
+          >
+            <Plus size={16} />
+            <span>Add New Review</span>
+          </button>
+        </div>
       </div>
 
       {/* Metrics Cards */}

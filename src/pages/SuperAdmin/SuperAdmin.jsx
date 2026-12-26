@@ -85,6 +85,8 @@ import ReplacementsManager from "../Admin/components/ReplacementsManager";
 import StockNotificationsManager from "../Admin/components/StockNotificationsManager";
 import AdminProfile from "../Admin/components/AdminProfile";
 import AdminsTable from "./components/AdminsTable";
+import ExportMenu from "../Admin/components/ExportMenu";
+import { formatExportDate } from "../../utils/exportData";
 import { listenToProducts, listenToTrashedProducts, trashProduct, restoreProduct, permanentlyDeleteProduct, sortNewestProducts } from "../../services/productService";
 import { isConfirmedPaidOrder, isActiveRevenueOrder } from "../../utils/orderLifecycle";
 
@@ -1070,9 +1072,30 @@ const SuperAdmin = () => {
       case "Inventory":
         return (
           <div className={`rounded-2xl border shadow-sm overflow-hidden ${isDarkMode ? "bg-[#1e2230] border-slate-700/60" : "bg-white border-slate-100"}`}>
-            <div className="px-6 py-5 border-b border-slate-100/10">
-              <h3 className={`text-sm font-bold ${isDarkMode ? "text-white" : "text-slate-900"}`}>Super Admin Inventory Control</h3>
-              <p className={`text-base ${isDarkMode ? "text-slate-400" : "text-slate-500"} mt-1`}>Manage product stock levels and perform instant inventory adjustments</p>
+            <div className="px-6 py-5 border-b border-slate-100/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className={`text-sm font-bold ${isDarkMode ? "text-white" : "text-slate-900"}`}>Super Admin Inventory Control</h3>
+                <p className={`text-base ${isDarkMode ? "text-slate-400" : "text-slate-500"} mt-1`}>Manage product stock levels and perform instant inventory adjustments</p>
+              </div>
+              <ExportMenu
+                filename="velouraz-inventory"
+                title="Live Inventory Stock Report"
+                sheetName="Inventory"
+                isDarkMode={isDarkMode}
+                getData={() => ({
+                  headers: ["SKU", "Product Name", "Category", "Country", "Selling Price (₹)", "Current Stock", "Stock Level", "Updated"],
+                  rows: products.map((p) => [
+                    p.sku || p.id,
+                    p.name || "",
+                    p.category || "",
+                    p.country || "",
+                    Number(p.price || 0),
+                    Number(p.stock || 0),
+                    Number(p.stock || 0) <= 0 ? "Out of Stock" : Number(p.stock || 0) <= 10 ? "Low Stock" : "Healthy",
+                    formatExportDate(p.updatedAt || p.createdAt),
+                  ]),
+                })}
+              />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left">

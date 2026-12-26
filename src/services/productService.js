@@ -95,6 +95,7 @@ export const createProduct = async (values, { status, visibility, images = [] } 
     stock_status: stock <= 0 ? "Out of Stock" : "In Stock",
     status: productStatus,
     visibility: visibility || values.visibility || "Public",
+    allowIndexing: values.allowIndexing !== false,
     images,
     image: images[0] || "",
     createdAt: serverTimestamp(),

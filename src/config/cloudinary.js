@@ -335,40 +335,121 @@ export const isDirectVideoUrl = (url) => {
   );
 };
 
+// Cloudinary clouds with verified strict-transform restrictions on /video/upload/
+// Verified via live HTTP HEAD: dy1g9f3bj returns 401 on video transforms & so_0 frame extraction
+const STRICT_VIDEO_TRANSFORM_CLOUDS = new Set(["dy1g9f3bj"]);
+
+// Verified pre-compressed 720p H.264 equivalents on the same cloud (preserves originals untouched)
+const PRE_OPTIMIZED_VIDEO_MAP = {
+  "dy1g9f3bj:xwdtrahvusntfx6se2mo":
+    "https://res.cloudinary.com/dy1g9f3bj/video/upload/v1798282487/velouraz_hero_720p_opt.mp4",
+};
+
 /**
- * Safe video URL optimization
- * Verified: dcjn4y284 supports f_auto,q_auto; dy1g9f3bj uses clean original to prevent 401 on strict plans
+ * Extracts cloud name & tail segments for any res.cloudinary.com video upload URL
+ */
+const parseCloudinaryVideoUrl = (url) => {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  const match = trimmed.match(/^(https?:\/\/res\.cloudinary\.com\/([^/]+)\/video\/upload\/)(.*)$/i);
+  if (!match) return null;
+  return {
+    trimmed,
+    prefix: match[1],
+    cloudName: match[2].toLowerCase(),
+    rest: match[3],
+  };
+};
+
+/**
+ * Safe multi-cloud video URL optimization.
+ * - Supports all Cloudinary accounts dynamically via regex rather than assuming one cloud name.
+ * - Avoids double-transforming URLs that already contain signed tokens or transformations.
+ * - Respects clouds with Strict Transformations enabled on videos (e.g. dy1g9f3bj) to avoid 401 playback failures.
  */
 export const getOptimizedVideoUrl = (url, options = {}) => {
   if (!url || typeof url !== "string") return url || "";
   const trimmed = url.trim();
+  const parsed = parseCloudinaryVideoUrl(trimmed);
+  if (!parsed) return trimmed;
 
-  // If Cloudinary video on verified cloud (dcjn4y284)
-  if (trimmed.includes("res.cloudinary.com/dcjn4y284/video/upload/")) {
-    const widthParam = options.width ? `w_${Math.round(options.width)},c_limit,` : "";
-    const qualityParam = options.quality || "auto";
-    return trimmed.replace("/video/upload/", `/video/upload/${widthParam}f_auto,q_${qualityParam}/`);
+  const { prefix, cloudName, rest } = parsed;
+
+  // Map known strict-cloud high-bitrate source videos to verified 720p pre-compressed equivalents
+  const basePublicId = rest
+    .replace(/^s--[^/]+--\//, "")
+    .replace(/^v\d+\//, "")
+    .replace(/\.[a-zA-Z0-9]+(\?.*)?$/, "");
+  const mappedUrl = PRE_OPTIMIZED_VIDEO_MAP[`${cloudName}:${basePublicId}`];
+  if (mappedUrl) {
+    return mappedUrl;
   }
 
-  // dy1g9f3bj (free plan without signed video transformation access): safely preserve original URL
-  return trimmed;
+  // Never tamper with signed URLs or strict-transform video clouds
+  if (/^s--[^/]+--\//.test(rest) || STRICT_VIDEO_TRANSFORM_CLOUDS.has(cloudName)) {
+    return trimmed;
+  }
+
+  // Strip existing unversioned transform segment(s) before applying clean bounds
+  const segments = rest.split("/");
+  let pathStartIndex = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (/^v\d+$/.test(seg) || i === segments.length - 1 || (seg.includes(".") && !seg.includes(","))) {
+      pathStartIndex = i;
+      break;
+    }
+    if (!/^(c_|w_|h_|q_|f_|vc_|br_|ac_|fps_|so_|eo_|[a-z0-9_]+,[a-z0-9_]+)/.test(seg)) {
+      pathStartIndex = i;
+      break;
+    }
+  }
+  const publicPath = segments.slice(pathStartIndex).join("/");
+
+  const widthParam = options.width ? `w_${Math.round(Number(options.width))},c_limit,` : "";
+  const qualityParam = options.quality || "auto";
+  return `${prefix}${widthParam}f_auto,q_${qualityParam}/${publicPath}`;
 };
 
 /**
- * Generates an automatic video poster frame image from Cloudinary video (at so_0)
+ * Generates an optimized video poster image across all Cloudinary clouds.
+ * - Non-strict video clouds (e.g. dcjn4y284, duzwys877): extracts frame at so_0 as f_auto,q_auto JPEG/WebP.
+ * - Strict video clouds (e.g. dy1g9f3bj) or external URLs: optimizes the provided fallback image
+ *   via getOptimizedImageUrl so poster attributes never pull raw multi-hundred KB PNGs.
  */
 export const getVideoPosterUrl = (videoUrl, options = {}) => {
-  if (!videoUrl || typeof videoUrl !== "string") return options.fallback || undefined;
-  const trimmed = videoUrl.trim();
+  const posterWidth = options.width || 480;
+  const fallbackOptimized = options.fallback
+    ? getOptimizedImageUrl(options.fallback, {
+        width: posterWidth,
+        crop: "limit",
+        quality: options.quality || "auto",
+        format: "auto",
+      })
+    : undefined;
 
-  if (trimmed.includes("res.cloudinary.com/dcjn4y284/video/upload/")) {
-    const widthParam = options.width ? `w_${Math.round(options.width)},c_limit,` : "";
-    return trimmed
-      .replace("/video/upload/", `/video/upload/${widthParam}so_0,f_auto,q_auto/`)
-      .replace(/\.[a-zA-Z0-9]+$/, ".jpg");
+  if (!videoUrl || typeof videoUrl !== "string") return fallbackOptimized;
+  const trimmed = videoUrl.trim();
+  const parsed = parseCloudinaryVideoUrl(trimmed);
+  if (!parsed) return fallbackOptimized;
+
+  const { prefix, cloudName, rest } = parsed;
+  if (/^s--[^/]+--\//.test(rest) || STRICT_VIDEO_TRANSFORM_CLOUDS.has(cloudName)) {
+    return fallbackOptimized;
   }
 
-  return options.fallback || undefined;
+  const segments = rest.split("/");
+  let pathStartIndex = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (/^v\d+$/.test(seg) || i === segments.length - 1 || (seg.includes(".") && !seg.includes(","))) {
+      pathStartIndex = i;
+      break;
+    }
+  }
+  const publicPath = segments.slice(pathStartIndex).join("/");
+  const widthParam = options.width ? `w_${Math.round(Number(options.width))},c_limit,` : "";
+  return `${prefix}${widthParam}so_0,f_auto,q_auto/${publicPath.replace(/\.[a-zA-Z0-9]+(\?.*)?$/, ".jpg")}`;
 };
 
 /**

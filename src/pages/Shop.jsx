@@ -15,6 +15,7 @@ import AddToCartModal from '../components/AddToCartModal';
 import { listenToTags } from '../services/tagsService';
 import { isProductNewArrival, isProductBestseller, sortNewestProducts } from '../services/productService';
 import OptimizedImage from '../components/common/OptimizedImage';
+import { getOptimizedImageUrl, getImageSrcSet, handleImageError } from '../config/cloudinary';
 import useSEO from '../hooks/useSEO';
 import { buildSlugLookup, getProductPath } from '../utils/slug';
 
@@ -266,7 +267,14 @@ const ComingSoonShowcase = ({ country, meta, onClearFilter }) => {
       {bgImg && (
         <div className="relative h-48 sm:h-60 md:h-72 w-full overflow-hidden">
           <img
-            src={bgImg}
+            src={getOptimizedImageUrl(bgImg, { width: 1200 })}
+            srcSet={getImageSrcSet(bgImg, [480, 800, 1200])}
+            sizes="100vw"
+            width={1200}
+            height={420}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => handleImageError(e, bgImg)}
             alt={countryName}
             className="w-full h-full object-cover object-center filter brightness-[0.88] transform scale-105 transition-transform duration-700 hover:scale-100"
           />

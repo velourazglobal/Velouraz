@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import { getOptimizedImageUrl } from "../../../config/cloudinary";
 import { getProductPath } from "../../../utils/slug";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 
 const StockNotificationsManager = ({ isDarkMode }) => {
   const [requests, setRequests] = useState([]);
@@ -106,6 +108,25 @@ const StockNotificationsManager = ({ isDarkMode }) => {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
+            <ExportMenu
+              filename="velouraz-stock-notifications"
+              title="Back-In-Stock Notification Requests"
+              subtitle={`Status Filter: ${filter}`}
+              sheetName="Stock Alerts"
+              isDarkMode={isDarkMode}
+              getData={() => ({
+                headers: ["Request ID", "Product Name", "Customer Name", "Email", "Phone", "Status", "Requested Date"],
+                rows: filteredRequests.map((r) => [
+                  r.id,
+                  r.productName || "",
+                  r.userName || "",
+                  r.userEmail || "",
+                  r.userPhone || "",
+                  r.status || "pending",
+                  formatExportDate(r.createdAt),
+                ]),
+              })}
+            />
             <div className={`px-4 py-2 rounded-2xl border ${isDarkMode ? "bg-slate-800 border-slate-700" : "bg-amber-50 border-amber-200"} flex items-center gap-2`}>
               <Clock size={16} className="text-amber-600" />
               <span className="text-sm font-bold text-amber-700 font-sans">

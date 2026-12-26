@@ -45,6 +45,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 import WhatsAppButton from "./components/WhatsAppButton";
 import InstagramButton from "./components/InstagramButton";
 import AbandonedCartReminder from "./components/AbandonedCartReminder";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 
 const AppRoutes = () => {
   const location = useLocation();
@@ -88,6 +89,8 @@ const AppRoutes = () => {
       <Suspense fallback={<div className="h-screen w-full bg-[#0A0705]" />}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/index.html" element={<Navigate to="/" replace />} />
+          <Route path="/index.php" element={<Navigate to="/" replace />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/superadmin" element={<SuperAdmin />} />
           <Route path="/super" element={<SuperAdmin />} />
@@ -136,7 +139,9 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <StoreProvider>
-            <AppRoutes />
+            <ErrorBoundary>
+              <AppRoutes />
+            </ErrorBoundary>
           </StoreProvider>
         </BrowserRouter>
       </AuthProvider>

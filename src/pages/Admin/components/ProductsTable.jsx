@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { statusBadgeClasses } from "./AdminUtils";
 import CSVUpload from "./CSVUpload";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 import {
   quickUpdateStock,
   parseSortableDate,
@@ -529,6 +531,51 @@ const ProductsTable = ({
                 Empty Trash
               </button>
             )}
+
+            <ExportMenu
+              filename={viewMode === "trash" ? "velouraz-trashed-products" : "velouraz-products"}
+              title={viewMode === "trash" ? "Trashed Products Report" : "Product Catalog Report"}
+              subtitle={`Filter: ${category} / ${selectedCountry} / ${collectionFilter}`}
+              sheetName={viewMode === "trash" ? "Trash Products" : "Products"}
+              getData={() => ({
+                headers: [
+                  "ID",
+                  "SKU",
+                  "Product Name",
+                  "Category",
+                  "Subcategory",
+                  "Country",
+                  "Selling Price (₹)",
+                  "Original Price (₹)",
+                  "Stock",
+                  "Stock Status",
+                  "Visibility",
+                  "Best Seller",
+                  "New Arrival",
+                  "Featured",
+                  "Slug",
+                  "Created Date",
+                ],
+                rows: filteredProducts.map((p) => [
+                  p.id,
+                  p.sku || p.productCode || "",
+                  p.name || "",
+                  p.category || "",
+                  p.subcategory || "",
+                  p.country || "",
+                  Number(p.price || 0),
+                  Number(p.original_price || 0),
+                  Number(p.stock ?? 0),
+                  p.stock_status || (Number(p.stock ?? 0) > 0 ? "In Stock" : "Out of Stock"),
+                  p.status || "Published",
+                  isProductBestseller(p),
+                  isProductNewArrival(p),
+                  Boolean(p.featuredProduct || p.featured),
+                  p.slug || "",
+                  formatExportDate(p.createdAt || p.updatedAt),
+                ]),
+              })}
+            />
 
             {viewMode === "active" && (
               <>

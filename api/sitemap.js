@@ -197,15 +197,19 @@ export default async function handler(req, res) {
     }
 
     // ─── Dynamic Product Pages ─────────────────────────────────────
-    const publishedProducts = products.filter((p) => {
-        const status = (p.status || '').toLowerCase();
+    const activeProducts = products.filter((p) => p?.deleted !== true);
+    const publishedProducts = activeProducts.filter((p) => {
+        if (p.allowIndexing === false) return false;
+        const vis = String(p.visibility || '').trim().toLowerCase();
+        if (vis === 'hidden' || vis === 'private') return false;
+        const status = String(p.status || '').trim().toLowerCase();
         // Include if status is Published, Active, or not set (visible by default)
         return !status || status === 'published' || status === 'active' || status === 'public';
     });
 
     if (publishedProducts.length > 0) {
         xml += `\n  <!-- ═══ PRODUCT PAGES (${publishedProducts.length} products) ═══ -->\n`;
-        const { idToSlug: productSlugMap } = buildSlugLookup(products, 'name');
+        const { idToSlug: productSlugMap } = buildSlugLookup(activeProducts, 'name');
 
         for (const product of publishedProducts) {
             const productUrl = `${SITE_URL}${getProductPath(product, productSlugMap)}`;

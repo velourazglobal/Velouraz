@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Instagram, ArrowRight, ExternalLink, X } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { Instagram, ArrowRight, ExternalLink } from 'lucide-react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, FreeMode } from 'swiper/modules';
 import { listenToNewsReels, DEFAULT_REELS } from '../../services/newsService';
 import { getOptimizedVideoUrl, getVideoPosterUrl, getOptimizedImageUrl, handleImageError, isDirectVideoUrl } from '../../config/cloudinary';
+import { useViewportVideo } from '../../hooks/useViewportVideoController';
 
 import 'swiper/css';
 import 'swiper/css/free-mode';
@@ -16,36 +17,15 @@ const ReelItem = ({ post, index }) => {
   const posterUrl =
     getVideoPosterUrl(post.video, { width: 480, fallback: post.poster || post.thumbnail || post.image || REEL_FALLBACK_POSTER }) ||
     REEL_FALLBACK_POSTER;
-  const videoSrc = isPlayableVideo ? getOptimizedVideoUrl(post.video, { width: 480 }) : "";
-  const cardRef = React.useRef(null);
-  const videoRef = React.useRef(null);
-  const [isInView, setIsInView] = useState(false);
-
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setIsInView(true);
-      return undefined;
-    }
-    const obs = new IntersectionObserver(
-      ([entry]) => setIsInView(entry.isIntersecting),
-      { rootMargin: '120px', threshold: 0.1 }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const vid = videoRef.current;
-    if (!vid || !videoSrc) return;
-    if (isInView) {
-      vid.defaultMuted = true;
-      vid.muted = true;
-      vid.play().catch(() => {});
-    } else {
-      vid.pause();
-    }
-  }, [videoSrc, isInView]);
+  const videoSrc = isPlayableVideo ? getOptimizedVideoUrl(post.video, { width: 480, quality: 'auto:good' }) : "";
+  const cardRef = useRef(null);
+  const videoRef = useRef(null);
+  const { isInView, isActive } = useViewportVideo({
+    containerRef: cardRef,
+    videoRef,
+    enabled: isPlayableVideo,
+    src: videoSrc,
+  });
 
   return (
     <motion.a
@@ -72,14 +52,16 @@ const ReelItem = ({ post, index }) => {
       {isPlayableVideo && isInView && (
         <video
           ref={videoRef}
-          src={videoSrc}
+          src={isActive ? videoSrc : undefined}
           poster={posterUrl}
-          preload="none"
+          preload={isActive ? "auto" : "none"}
           autoPlay
           loop
           muted
           playsInline
-          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 group-hover:scale-105 ${
+            isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
         />
       )}
 
@@ -168,11 +150,14 @@ const TheJournal = () => {
             }}
             className="!overflow-visible"
           >
-            {reelPosts.map((post, index) => (
-              <SwiperSlide key={post.id || index}>
-                <ReelItem post={post} index={index} />
-              </SwiperSlide>
-            ))}
+            {reelPosts.map((post, index) => {
+              const key = post.id || index;
+              return (
+                <SwiperSlide key={key}>
+                  <ReelItem post={post} index={index} />
+                </SwiperSlide>
+              );
+            })}
           </Swiper>
         </div>
 

@@ -33,6 +33,8 @@ import {
   Printer,
   Sparkles,
 } from "lucide-react";
+import ExportMenu from "./ExportMenu";
+import { formatExportDate } from "../../../utils/exportData";
 import {
   listenToAllReplacements,
   reviewReplacementRequest,
@@ -517,7 +519,41 @@ const ReplacementsManager = ({ isDarkMode = false }) => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <ExportMenu
+            filename="velouraz-replacements"
+            title="Returns & Replacement Requests"
+            subtitle={`Filter: ${statusFilter}`}
+            sheetName="Replacements"
+            getData={() => ({
+              headers: [
+                "Request ID",
+                "Order #",
+                "Customer Name",
+                "Email",
+                "Phone",
+                "Product",
+                "Reason",
+                "Status",
+                "Reverse AWB",
+                "Replacement AWB",
+                "Requested Date",
+              ],
+              rows: filteredRequests.map((r) => [
+                r.requestId || r.id,
+                r.orderNumber || r.orderId || "",
+                r.customerName || "",
+                r.customerEmail || "",
+                r.customerPhone || "",
+                (r.products || []).map((p) => `${p.name || "Item"} x${p.quantity || 1}`).join("; "),
+                r.reason || r.issueType || "",
+                r.status || "REQUESTED",
+                r.reversePickup?.awb || "",
+                r.replacementShipment?.awb || "",
+                formatExportDate(r.createdAt),
+              ]),
+            })}
+          />
           <span className="px-3.5 py-1.5 rounded-xl bg-[#FAF3E8] dark:bg-slate-800 text-[#8B6B38] dark:text-amber-300 text-xs font-bold uppercase tracking-wider border border-[#C8A46A]/30">
             {stats.total} Total Claims
           </span>
